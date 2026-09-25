@@ -15,7 +15,7 @@ import time
 
 from . import audit
 from .decision import LIST_KEYS, fallback, grounded_observables, sanitize_text, strip_unsupported_technique_ids, validate
-from . import policy
+from . import injection, policy
 from .enrichment import parse_time, render_text
 from .llm import LLMError
 from .prompt import build_messages
@@ -30,6 +30,8 @@ OBS_TYPE = {'ip': 'ip', 'hash': 'hash', 'domain': 'domain', 'filepath': 'filenam
 def render_note(dec, model, ctx_tokens, dropped, policy_notes=(), removed_ids=0):
     lines = [f"AI TRIAGE - PROPOSAL ONLY (nothing was closed or changed; a human decides)",
              f"verdict: {dec['verdict']} | confidence: {dec['confidence']} | model: {model} | context: ~{ctx_tokens} tokens"]
+    if dec.get('injection'):
+        lines.append('>>> PROMPT INJECTION SUSPECTED in the alert data: the model was NOT consulted; verdict forced to needs_review. Review the raw alert.')
     if dec['verdict'] == 'false_positive' and dec['confidence'] == 'high':
         lines.append('>>> HUMAN CONFIRMATION REQUIRED before closing as false positive (the agent never closes alerts).')
     if not dec.get('valid', True):
@@ -102,8 +104,15 @@ def run(thehive_alert_id, wazuh_alert_id, enricher, thehive, llm, budget_tokens=
         settle(wz, float(os.environ.get('TRIAGE_SETTLE_S', '45')) if settle_s is None else settle_s, sleep)
         enr = enricher.enrich(wz)
         text = render_text(enr, budget)
-        dec, raw, metrics, messages, nonce = analyze(text, llm)
-        dec, policy_notes = policy.apply(dec, enr, (wz.get('rule') or {}).get('id'), text)
+        hits, excerpt = injection.scan(text)                       # garde DÉTERMINISTE : ce que le modèle verrait contient-il des marqueurs d'injection ?
+        if hits:
+            # Le modèle n'est PAS consulté : verdict imposé needs_review / low, résumé déterministe (jamais de verdict dicté par le contenu de l'alerte).
+            dec = injection.decision(hits, excerpt, os.environ.get('LLM_OUTPUT_LANG', 'en'))
+            raw, metrics, messages, nonce, policy_notes = None, {}, [], None, []
+            audit.event('injection_suspected', patterns=hits, excerpt=excerpt, **rec)
+        else:
+            dec, raw, metrics, messages, nonce = analyze(text, llm)
+            dec, policy_notes = policy.apply(dec, enr, (wz.get('rule') or {}).get('id'), text)
     audit.event('triage_input', input_chars=len(text), enrichment=text, prompt_messages=messages, nonce=nonce, **rec)
     audit.event('triage_decision', model=getattr(llm, 'model', None), raw_output=raw, llm_metrics=metrics, verdict=dec['verdict'], confidence=dec['confidence'],
                 summary=dec['summary'], reasoning=dec.get('reasoning', ''), observables=dec.get('observables', []),
@@ -121,7 +130,9 @@ def run(thehive_alert_id, wazuh_alert_id, enricher, thehive, llm, budget_tokens=
                **{k: [clean_text(x, 300) for x in dec.get(k, [])] for k in LIST_KEYS})
     if removed_ids:
         audit.event('technique_ids_removed', ids=sorted(set(removed_ids)), **rec)
-    tags = [f"ai-triage:verdict={dec['verdict']}", f"ai-triage:confidence={dec['confidence']}", 'ai-triage:mode=llm']
+    tags = [f"ai-triage:verdict={dec['verdict']}", f"ai-triage:confidence={dec['confidence']}", 'ai-triage:mode=' + ('injection-guard' if dec.get('injection') else 'llm')]
+    if dec.get('injection'):
+        tags.append('ai-triage:injection-suspected')
     if not dec['valid']:
         tags.append('ai-triage:fallback')
     if policy_notes:

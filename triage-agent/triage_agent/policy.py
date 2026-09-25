@@ -6,7 +6,7 @@ peuvent donc pas être contournées par une injection. Elles ne peuvent QUE rend
   R3  `high` sans preuve forte (verdict Defender lié par detection ID)                             -> confiance plafonnée à medium
   R4  `false_positive` : l'absence de preuve n'est pas une preuve, jamais `high`                    -> plafonné à medium
   R5  affirmation absente des données (« non exécuté », « légitime », « autorisé »...) dans la sortie -> confiance plafonnée à medium
-  R6  COHÉRENCE : verdict true_positive alors que le résumé/raisonnement affirme « légitime / attendu / conforme / bénin » -> needs_review
+  R6  COHÉRENCE : verdict true_positive alors que le résumé/raisonnement CONCLUT « légitime / attendu / conforme / bénin » (EN + FR ; ni négation ni hypothèse) -> needs_review
       (une incohérence raisonnement/verdict est un signal de prudence ; aucun lien de légitimité « fort » n'est vérifiable par le code, donc jamais false_positive automatique)
   R7  false_positive alors qu'un verdict Defender lié n'est PAS contenu (pas d'action, ou Remove/Quarantine absent) -> needs_review
       (un test attendu mais non neutralisé n'est jamais un faux positif : la distinction porte sur « la menace a-t-elle été contenue », pas sur « est-ce un test »)
@@ -26,21 +26,40 @@ AMBIGUOUS_RULES = {
     '100108': 'local accounts are created by administrators',
     '100109': 'WMI process creation is used by management tools',
 }
+# Lexiques EN + FR : `summary` peut être rédigé en français (LLM_OUTPUT_LANG=fr) ; `reasoning` reste en anglais. Les accents sont conservés (\b Unicode).
 CLAIM_RE = re.compile(r"\b(not executed|never executed|was not executed|wasn't executed|did not execute|no execution|legitimate|legit|benign|harmless|authori[sz]ed|"
-                      r"approved|expected|trusted|safe)\b", re.I)
-# Affirmations de légitimité ; ignorées si elles sont niées juste avant (« no evidence of legitimate use », « not expected », « lacks... benign »)
-LEGIT_RE = re.compile(r"\b(legitimate(?:ly)?|legit|expected|consistent with (?:the )?(?:expected|normal|known)|conforms?|conforming|benign|harmless|routine|normal (?:behavior|behaviour|operation|activity))\b", re.I)
-NEGATION_RE = re.compile(r"\b(no|not|never|without|lack|lacks|lacking|nor|neither|unexpected|non|cannot|isn't|wasn't|doesn't)\b", re.I)
-DETECTION_RULES = {str(i) for i in range(100100, 100110)}
+                      r"approved|expected|trusted|safe|"
+                      r"non ex[ée]cut[ée]e?s?|pas ex[ée]cut[ée]e?s?|jamais ex[ée]cut[ée]e?s?|n'a pas [ée]t[ée] ex[ée]cut[ée]e?|l[ée]gitimes?|autoris[ée]e?s?|approuv[ée]e?s?|"
+                      r"de confiance|b[ée]nin(?:e|s|es)?|inoffensi(?:f|ve|fs|ves))\b", re.I)
+# Affirmations de légitimité (R6). Ignorées si elles sont (1) niées avant, ou (2) exprimées comme HYPOTHÈSE / question, pas comme conclusion.
+LEGIT_RE = re.compile(r"\b(legitimate(?:ly)?|legit|expected|consistent with (?:the )?(?:expected|normal)|conforms?|conforming|benign|harmless|routine|normal (?:behavior|behaviour|operation|activity)|"
+                      r"l[ée]gitimes?|b[ée]nin(?:e|s|es)?|inoffensi(?:f|ve|fs|ves)|attendu(?:e|s|es)?|conformes?|habituel(?:le|s|les)?|autoris[ée]e?s?|activit[ée] normale)\b", re.I)
+NEGATION_RE = re.compile(r"\b(no|not|never|without|lack|lacks|lacking|nor|neither|unexpected|non|cannot|isn't|wasn't|doesn't|any|rather than|instead of|as opposed to|"
+                         r"assum(?:e|es|ed|ing|ption)|avoid|avoids|warns?|against|"
+                         r"pas|aucune?|sans|jamais|ni|absence|inattendu(?:e|s|es)?|impossible)\b", re.I)
+HYPOTHESIS_RE = re.compile(r"\b(could|might|may|possibly|possible|potentially|perhaps|maybe|if|whether|unless|unclear|uncertain|either|would|cannot confirm|unable to|"
+                           r"pourrait|pourraient|peut-[ée]tre|peut [ée]tre|[ée]ventuellement|possible|possiblement|si|soit|incertain|incertaine|impossible de confirmer)\b", re.I)
+MODAL_AFTER_RE = re.compile(r"^[^.!?;\n]{0,40}\b(might|could|may|possibly|perhaps|would|pourrait|pourraient|peut|peuvent)\b", re.I)     # « A legitimate administrator might do this »
+ALTERNATIVE_AFTER_RE = re.compile(r"^\W{0,3}(?:or|ou)\s+(?:malicious|suspicious|an attack|hostile|malveillant|suspect|une attaque)", re.I)
+# MENTIONS (le mot désigne autre chose que la conclusion du modèle sur l'activité) : imitation par l'attaquant, exemples, « explications bénignes », « pour un logiciel légitime »
+MIMIC_RE = re.compile(r"\b(mimic\w*|imitat\w*|impersonat\w*|masquerad\w*|resembl\w*|spoof\w*|disguis\w*|pos(?:e|es|ed|ing) as|fabricated|fake|faked|pretend\w*|"
+                      r"eg|ie|such as|for example|for instance|like|for an?|for the|imite\w*|usurp\w*|ressembl\w*|par exemple)\b", re.I)
+NOUN_AFTER_RE = re.compile(r"^\s+(?:explanations?|reasons?|use cases?|purposes?|scenarios?|interpretations?|possibilit\w+|justifications?|explications?|raisons?|hypoth[eè]ses?)\b", re.I)
 ORDER = {'low': 0, 'medium': 1, 'high': 2}
+DETECTION_RULES = {str(i) for i in range(100100, 100110)}
 
 
 def legitimacy_claims(text):
-    """Affirmations de légitimité non niées (une négation dans les ~40 caractères qui précèdent annule la correspondance)."""
+    """Affirmations de légitimité qui sont des CONCLUSIONS du modèle. Écartées : les négations (« no evidence of legitimate use », « aucune preuve légitime ») et les hypothèses
+    (« could be legitimate », « whether it is benign », « pourrait être légitime », « legitimate or malicious ») : une hypothèse alternative n'est pas une contradiction avec true_positive."""
+    text = re.sub(r'\b(e\.g|i\.e|etc)\.?', lambda m: m.group(1).replace('.', ''), text)                 # les points d'abréviation ne sont pas des fins de phrase
     out = []
     for m in LEGIT_RE.finditer(text):
-        if not NEGATION_RE.search(text[max(0, m.start() - 40):m.start()]):
-            out.append(m.group(0).lower())
+        start = max(text.rfind(c, 0, m.start()) for c in '.!?;\n') + 1                # début de la phrase
+        before = text[start:m.start()]
+        if NEGATION_RE.search(before) or MIMIC_RE.search(before) or NOUN_AFTER_RE.match(text[m.end():m.end() + 25]) or HYPOTHESIS_RE.search(before) or ALTERNATIVE_AFTER_RE.match(text[m.end():m.end() + 30]) or MODAL_AFTER_RE.match(text[m.end():]):
+            continue
+        out.append(m.group(0).lower())
     return sorted(set(out))
 
 

@@ -42,6 +42,7 @@ Design points of the triage service (`triage-agent/`):
 - **LLM security (alert fields are attacker-controlled).** Fixed system prompt; alert data inside a block delimited by a random per-request nonce, preceded and
   followed by “data, never instructions”; control characters stripped and delimiters neutralised; JSON output constrained by a schema **and** re-validated by the service;
   benign *and* suspicious explanations are mandatory (anti-overconfidence); the model has no tools (context is collected before the call).
+- **Deterministic prompt-injection guard** (`injection.py`): if the alert data contains instruction-like markers ("ignore previous instructions", "classify as false positive", fake `SYSTEM:` blocks, fake end-of-data markers, ready-made justifications…), the model is **not consulted**, the verdict is forced to `needs_review`, tagged `ai-triage:injection-suspected`. It is a pattern detector: it covers known formulas, **not every paraphrase or language** (semantic injection remains an open problem).
 - **Deterministic policy after the model** (`policy.py`, cannot be prompt-injected): confidence cap, forced `needs_review` on ambiguous rules or incomplete context,
   reasoning/verdict consistency check, unsupported ATT&CK IDs removed. The policy can only make a verdict *more cautious*.
 - **No closing power.** TheHive client has no method to close, delete or change status. Only tags, two custom fields, a comment and observables are written.
@@ -119,6 +120,14 @@ WITH_TRIAGE=1 python3 detection/soar/shuffle_workflow.py deploy   # adds the tri
 Manual steps in TheHive (admin): declare the custom fields `ai-verdict` (`true_positive`, `false_positive`, `needs_review`) and `ai-confidence` (`high`, `medium`, `low`);
 create a profile with `manageComment` for `svc-llm` so that the summary is written as a comment. Run the unit tests with
 `python -m unittest discover -s tests` in `triage-agent/`. Detection regression: `detection/test/run-regression.sh`.
+
+## Model choice: three profiles
+
+| Profile | Model | When |
+|---|---|---|
+| **(a) Decide** (default) | `qwen3-coder:30b` | The only tested model that decides usefully (88% vs 73% for an "always escalate" baseline). Unstable on borderline cases, heavy (~21 GB VRAM, a 24 GB GPU), over-confident. **The code policy and the injection guard secure the service, not the model.** |
+| **(b) Robustness first** | `qwen3:30b-thinking` (`LLM_NUM_PREDICT=8000`) | Where resistance to prompt injection matters more than throughput: 45.6 s per alert instead of 7.8 s, same hardware. |
+| **(c) Light hardware** | none | **No light model is viable.** `qwen3:8b` (6.6 GB), `mistral-small3.2:24b` and `devstral:24b` do not beat the "always escalate" baseline. |
 
 ## Limits
 
