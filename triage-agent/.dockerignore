@@ -1,0 +1,18 @@
+# Contexte de build de l'image triage-agent : uniquement le paquet triage_agent/ est copié par le Dockerfile ; le reste est exclu du contexte
+# (image plus légère, aucun secret ni jeu de données embarqué).
+**/__pycache__
+**/*.pyc
+**/*.pyo
+.env
+*.env
+**/*.env
+.git
+.gitignore
+.dockerignore
+tests
+scripts
+host
+bench
+*.md
+*.jsonl
+*.log

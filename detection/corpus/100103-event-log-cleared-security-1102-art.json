@@ -1,0 +1,45 @@
+{
+  "agent": {
+    "id": "002",
+    "name": "win11-lab01",
+    "ip": "192.168.0.101"
+  },
+  "manager": {
+    "name": "wazuh.manager"
+  },
+  "decoder": {
+    "name": "windows_eventchannel"
+  },
+  "timestamp": "2026-09-23T18:23:45.458+0000",
+  "data": {
+    "win": {
+      "system": {
+        "providerName": "Microsoft-Windows-Eventlog",
+        "providerGuid": "{fc65ddd8-d6ef-4962-83d5-6e5cfe9ce148}",
+        "eventID": "1102",
+        "version": "1",
+        "level": "4",
+        "task": "104",
+        "opcode": "0",
+        "keywords": "0x4020000000000000",
+        "systemTime": "2026-09-23T18:23:43.2556816Z",
+        "eventRecordID": "77723",
+        "processID": "3668",
+        "threadID": "8280",
+        "channel": "Security",
+        "computer": "DESKTOP-C7MR45U",
+        "severityValue": "INFORMATION",
+        "message": "\"The audit log was cleared.\r\nSubject:\r\n\tSecurity ID:\tS-1-5-21-2047788417-3228829645-2100059012-1000\r\n\tAccount Name:\tbrokcat\r\n\tDomain Name:\tDESKTOP-C7MR45U\r\n\tLogon ID:\t0x8686B\""
+      },
+      "logFileCleared": {
+        "subjectUserSid": "S-1-5-21-2047788417-3228829645-2100059012-1000",
+        "subjectUserName": "brokcat",
+        "subjectDomainName": "DESKTOP-C7MR45U",
+        "subjectLogonId": "0x8686b",
+        "clientProcessId": "17088",
+        "clientProcessStartKey": "7881299347899179"
+      }
+    }
+  },
+  "_note_corpus": "ART T1685.005 #1 avec log_name=Security, 23/09 18:23Z, via archives.json. Champs sous win.logFileCleared (pas win.eventdata)."
+}

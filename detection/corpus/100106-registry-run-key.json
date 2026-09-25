@@ -1,0 +1,77 @@
+{
+  "agent": {
+    "ip": "192.168.0.101",
+    "name": "win11-lab01",
+    "id": "002"
+  },
+  "manager": {
+    "name": "wazuh.manager"
+  },
+  "data": {
+    "win": {
+      "eventdata": {
+        "image": "C:\\\\WINDOWS\\\\system32\\\\reg.exe",
+        "targetObject": "HKU\\\\S-1-5-21-2047788417-3228829645-2100059012-1000\\\\Software\\\\Microsoft\\\\Windows\\\\CurrentVersion\\\\Run\\\\Atomic Red Team",
+        "processGuid": "{7caaa456-fa4f-6ab2-c202-000000001a00}",
+        "processId": "18172",
+        "utcTime": "2026-09-22 21:59:43.325",
+        "ruleName": "T1060,RunKey",
+        "details": "C:\\\\Path\\\\AtomicRedTeam.exe",
+        "eventType": "SetValue",
+        "user": "DESKTOP-C7MR45U\\\\brokcat"
+      },
+      "system": {
+        "eventID": "13",
+        "keywords": "0x8000000000000000",
+        "providerGuid": "{5770385f-c22a-43e0-bf4c-06f5698ffbd9}",
+        "level": "4",
+        "channel": "Microsoft-Windows-Sysmon/Operational",
+        "opcode": "0",
+        "message": "\"Registry value set:\r\nRuleName: T1060,RunKey\r\nEventType: SetValue\r\nUtcTime: 2026-09-22 21:59:43.325\r\nProcessGuid: {7caaa456-fa4f-6ab2-c202-000000001a00}\r\nProcessId: 18172\r\nImage: C:\\WINDOWS\\system32\\reg.exe\r\nTargetObject: HKU\\S-1-5-21-2047788417-3228829645-2100059012-1000\\Software\\Microsoft\\Windows\\CurrentVersion\\Run\\Atomic Red Team\r\nDetails: C:\\Path\\AtomicRedTeam.exe\r\nUser: DESKTOP-C7MR45U\\brokcat\"",
+        "version": "2",
+        "systemTime": "2026-09-22T21:59:43.3261000Z",
+        "eventRecordID": "6909",
+        "threadID": "6140",
+        "computer": "DESKTOP-C7MR45U",
+        "task": "13",
+        "processID": "3552",
+        "severityValue": "INFORMATION",
+        "providerName": "Microsoft-Windows-Sysmon"
+      }
+    }
+  },
+  "rule": {
+    "firedtimes": 1,
+    "mail": false,
+    "level": 6,
+    "description": "Registry entry to be executed on next logon was modified using command line application reg.exe",
+    "groups": [
+      "sysmon",
+      "sysmon_eid13_detections",
+      "windows"
+    ],
+    "mitre": {
+      "technique": [
+        "Registry Run Keys / Startup Folder"
+      ],
+      "id": [
+        "T1547.001"
+      ],
+      "tactic": [
+        "Persistence",
+        "Privilege Escalation"
+      ]
+    },
+    "id": "92302"
+  },
+  "decoder": {
+    "name": "windows_eventchannel"
+  },
+  "input": {
+    "type": "log"
+  },
+  "@timestamp": "2026-09-22T21:59:45.983Z",
+  "location": "EventChannel",
+  "id": "1790114385.5135766",
+  "timestamp": "2026-09-22T21:59:45.983+0000"
+}

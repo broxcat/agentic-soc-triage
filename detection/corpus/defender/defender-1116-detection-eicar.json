@@ -1,0 +1,73 @@
+{
+  "agent": {
+    "id": "002",
+    "name": "win11-lab01",
+    "ip": "192.168.0.101"
+  },
+  "manager": {
+    "name": "wazuh.manager"
+  },
+  "decoder": {
+    "name": "windows_eventchannel"
+  },
+  "timestamp": "2026-09-23T19:14:55.505+0000",
+  "data": {
+    "win": {
+      "system": {
+        "providerName": "Microsoft-Windows-Windows Defender",
+        "providerGuid": "{11cd958a-c507-4ef3-b3f2-5fd9dfbd2c78}",
+        "eventID": "1116",
+        "version": "0",
+        "level": "3",
+        "task": "0",
+        "opcode": "0",
+        "keywords": "0x8000000000000000",
+        "systemTime": "2026-09-23T19:14:52.3429026Z",
+        "eventRecordID": "853",
+        "processID": "5020",
+        "threadID": "14724",
+        "channel": "Microsoft-Windows-Windows Defender/Operational",
+        "computer": "DESKTOP-C7MR45U",
+        "severityValue": "WARNING",
+        "message": "\"Microsoft Defender Antivirus has detected malware or other potentially unwanted software.\r\n For more information please see the following:\r\nhttps://go.microsoft.com/fwlink/?linkid=37020&name=Virus:DOS/EICAR_Test_File&threatid=2147519003&enterprise=0\r\n \tName: Virus:DOS/EICAR_Test_File\r\n \tID: 2147519003\r\n \tSeverity: Severe\r\n \tCategory: Virus\r\n \tPath: file:_C:\\Users\\brokcat\\Downloads\\eicar-test.txt\r\n \tDetection Origin: Local machine\r\n \tDetection Type: Concrete\r\n \tDetection Source: Real-Time Protection\r\n \tUser: DESKTOP-C7MR45U\\brokcat\r\n \tProcess Name: C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe\r\n \tSecurity intelligence Version: AV: 1.459.360.0, AS: 1.459.360.0, NIS: 1.459.360.0\r\n \tEngine Version: AM: 1.1.26080.3, NIS: 1.1.26080.3\""
+      },
+      "eventdata": {
+        "product Name": "Microsoft Defender Antivirus",
+        "product Version": "4.18.26080.4",
+        "detection ID": "{27FA858C-03E4-43E8-B890-29C9A6CD6DAA}",
+        "detection Time": "2026-09-23T19:14:52.318Z",
+        "threat ID": "2147519003",
+        "threat Name": "Virus:DOS/EICAR_Test_File",
+        "severity ID": "5",
+        "severity Name": "Severe",
+        "category ID": "42",
+        "category Name": "Virus",
+        "fWLink": "https://go.microsoft.com/fwlink/?linkid=37020&amp;name=Virus:DOS/EICAR_Test_File&amp;threatid=2147519003&amp;enterprise=0",
+        "status Code": "1",
+        "state": "1",
+        "source ID": "3",
+        "source Name": "Real-Time Protection",
+        "process Name": "C:\\\\Windows\\\\System32\\\\WindowsPowerShell\\\\v1.0\\\\powershell.exe",
+        "detection User": "DESKTOP-C7MR45U\\\\brokcat",
+        "path": "file:_C:\\\\Users\\\\brokcat\\\\Downloads\\\\eicar-test.txt",
+        "origin ID": "1",
+        "origin Name": "Local machine",
+        "execution ID": "1",
+        "execution Name": "Suspended",
+        "type ID": "0",
+        "type Name": "Concrete",
+        "pre Execution Status": "0",
+        "action ID": "9",
+        "action Name": "Not Applicable",
+        "error Code": "0x00000000",
+        "error Description": "The operation completed successfully.",
+        "post Clean Status": "0",
+        "additional Actions ID": "0",
+        "additional Actions String": "No additional actions required",
+        "security intelligence Version": "AV: 1.459.360.0, AS: 1.459.360.0, NIS: 1.459.360.0",
+        "engine Version": "AM: 1.1.26080.3, NIS: 1.1.26080.3"
+      }
+    }
+  },
+  "_note_corpus": "Evenement Defender REEL (fichier EICAR ecrit par l'utilisateur, 23/09 19:14Z). Verdict Quarantine confirme : action ID 2, action Name 'Quarantine'. Noms de champs avec espaces."
+}

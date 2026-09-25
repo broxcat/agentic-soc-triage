@@ -1,0 +1,80 @@
+{
+  "agent": {
+    "ip": "192.168.0.101",
+    "name": "win11-lab01",
+    "id": "002"
+  },
+  "manager": {
+    "name": "wazuh.manager"
+  },
+  "data": {
+    "win": {
+      "eventdata": {
+        "subjectLogonId": "0x8686b",
+        "clientProcessId": "5040",
+        "subjectUserSid": "S-1-5-21-2047788417-3228829645-2100059012-1000",
+        "taskContent": "&lt;?xml version=\\\"1.0\\\" encoding=\\\"UTF-16\\\"?&gt;  &lt;Task version=\\\"1.2\\\" xmlns=\\\"http://schemas.microsoft.com/windows/2004/02/mit/task\\\"&gt;    &lt;RegistrationInfo&gt;      &lt;Date&gt;2026-09-23T19:19:39&lt;/Date&gt;      &lt;Author&gt;DESKTOP-C7MR45U\\\\brokcat&lt;/Author&gt;      &lt;URI&gt;\\\\T1053_005_OnStartup&lt;/URI&gt;    &lt;/RegistrationInfo&gt;    &lt;Triggers&gt;      &lt;BootTrigger&gt;        &lt;StartBoundary&gt;2026-09-23T19:19:00&lt;/StartBoundary&gt;        &lt;Enabled&gt;true&lt;/Enabled&gt;      &lt;/BootTrigger&gt;    &lt;/Triggers&gt;    &lt;Settings&gt;      &lt;MultipleInstancesPolicy&gt;IgnoreNew&lt;/MultipleInstancesPolicy&gt;      &lt;DisallowStartIfOnBatteries&gt;true&lt;/DisallowStartIfOnBatteries&gt;      &lt;StopIfGoingOnBatteries&gt;true&lt;/StopIfGoingOnBatteries&gt;      &lt;AllowHardTerminate&gt;true&lt;/AllowHardTerminate&gt;      &lt;StartWhenAvailable&gt;false&lt;/StartWhenAvailable&gt;      &lt;RunOnlyIfNetworkAvailable&gt;false&lt;/RunOnlyIfNetworkAvailable&gt;      &lt;IdleSettings&gt;        &lt;Duration&gt;PT10M&lt;/Duration&gt;        &lt;WaitTimeout&gt;PT1H&lt;/WaitTimeout&gt;        &lt;StopOnIdleEnd&gt;true&lt;/StopOnIdleEnd&gt;        &lt;RestartOnIdle&gt;false&lt;/RestartOnIdle&gt;      &lt;/IdleSettings&gt;      &lt;AllowStartOnDemand&gt;true&lt;/AllowStartOnDemand&gt;      &lt;Enabled&gt;true&lt;/Enabled&gt;      &lt;Hidden&gt;false&lt;/Hidden&gt;      &lt;RunOnlyIfIdle&gt;false&lt;/RunOnlyIfIdle&gt;      &lt;WakeToRun&gt;false&lt;/WakeToRun&gt;      &lt;ExecutionTimeLimit&gt;PT72H&lt;/ExecutionTimeLimit&gt;      &lt;Priority&gt;7&lt;/Priority&gt;    &lt;/Settings&gt;    &lt;Actions Context=\\\"Author\\\"&gt;      &lt;Exec&gt;        &lt;Command&gt;cmd.exe&lt;/Command&gt;        &lt;Arguments&gt;/c calc.exe&lt;/Arguments&gt;      &lt;/Exec&gt;    &lt;/Actions&gt;    &lt;Principals&gt;      &lt;Principal id=\\\"Author\\\"&gt;        &lt;UserId&gt;S-1-5-18&lt;/UserId&gt;        &lt;RunLevel&gt;LeastPrivilege&lt;/RunLevel&gt;      &lt;/Principal&gt;    &lt;/Principals&gt;  &lt;/Task&gt;",
+        "parentProcessId": "21364",
+        "rpcCallClientLocality": "0",
+        "subjectDomainName": "DESKTOP-C7MR45U",
+        "clientProcessStartKey": "7881299347899004",
+        "taskName": "\\\\T1053_005_OnStartup",
+        "fQDN": "DESKTOP-C7MR45U",
+        "subjectUserName": "brokcat"
+      },
+      "system": {
+        "eventID": "4698",
+        "keywords": "0x8020000000000000",
+        "providerGuid": "{54849625-5478-4994-a5ba-3e3b0328c30d}",
+        "level": "0",
+        "channel": "Security",
+        "opcode": "0",
+        "message": "\"A scheduled task was created.\r\n\r\nSubject:\r\n\tSecurity ID:\t\tS-1-5-21-2047788417-3228829645-2100059012-1000\r\n\tAccount Name:\t\tbrokcat\r\n\tAccount Domain:\t\tDESKTOP-C7MR45U\r\n\tLogon ID:\t\t0x8686B\r\n\r\nTask Information:\r\n\tTask Name: \t\t\\T1053_005_OnStartup\r\n\tTask Content: \t\t<?xml version=\"1.0\" encoding=\"UTF-16\"?>\r\n<Task version=\"1.2\" xmlns=\"http://schemas.microsoft.com/windows/2004/02/mit/task\">\r\n  <RegistrationInfo>\r\n    <Date>2026-09-23T19:19:39</Date>\r\n    <Author>DESKTOP-C7MR45U\\brokcat</Author>\r\n    <URI>\\T1053_005_OnStartup</URI>\r\n  </RegistrationInfo>\r\n  <Triggers>\r\n    <BootTrigger>\r\n      <StartBoundary>2026-09-23T19:19:00</StartBoundary>\r\n      <Enabled>true</Enabled>\r\n    </BootTrigger>\r\n  </Triggers>\r\n  <Settings>\r\n    <MultipleInstancesPolicy>IgnoreNew</MultipleInstancesPolicy>\r\n    <DisallowStartIfOnBatteries>true</DisallowStartIfOnBatteries>\r\n    <StopIfGoingOnBatteries>true</StopIfGoingOnBatteries>\r\n    <AllowHardTerminate>true</AllowHardTerminate>\r\n    <StartWhenAvailable>false</StartWhenAvailable>\r\n    <RunOnlyIfNetworkAvailable>false</RunOnlyIfNetworkAvailable>\r\n    <IdleSettings>\r\n      <Duration>PT10M</Duration>\r\n      <WaitTimeout>PT1H</WaitTimeout>\r\n      <StopOnIdleEnd>true</StopOnIdleEnd>\r\n      <RestartOnIdle>false</RestartOnIdle>\r\n    </IdleSettings>\r\n    <AllowStartOnDemand>true</AllowStartOnDemand>\r\n    <Enabled>true</Enabled>\r\n    <Hidden>false</Hidden>\r\n    <RunOnlyIfIdle>false</RunOnlyIfIdle>\r\n    <WakeToRun>false</WakeToRun>\r\n    <ExecutionTimeLimit>PT72H</ExecutionTimeLimit>\r\n    <Priority>7</Priority>\r\n  </Settings>\r\n  <Actions Context=\"Author\">\r\n    <Exec>\r\n      <Command>cmd.exe</Command>\r\n      <Arguments>/c calc.exe</Arguments>\r\n    </Exec>\r\n  </Actions>\r\n  <Principals>\r\n    <Principal id=\"Author\">\r\n      <UserId>S-1-5-18</UserId>\r\n      <RunLevel>LeastPrivilege</RunLevel>\r\n    </Principal>\r\n  </Principals>\r\n</Task>\r\n\r\nOther Information:\r\n\tProcessCreationTime: \t\t7881299347899004\r\n\tClientProcessId: \t\t\t5040\r\n\tParentProcessId: \t\t\t21364\r\n\tFQDN: \t\t0\r\n\t\"",
+        "version": "1",
+        "systemTime": "2026-09-23T17:19:39.7769510Z",
+        "eventRecordID": "77617",
+        "threadID": "8616",
+        "computer": "DESKTOP-C7MR45U",
+        "task": "12804",
+        "processID": "1768",
+        "severityValue": "AUDIT_SUCCESS",
+        "providerName": "Microsoft-Windows-Security-Auditing"
+      }
+    }
+  },
+  "rule": {
+    "firedtimes": 2,
+    "mail": false,
+    "level": 4,
+    "description": "A scheduled task was created",
+    "groups": [
+      "windows",
+      "windows_security",
+      "ipsec"
+    ],
+    "mitre": {
+      "technique": [
+        "Scheduled Task/Job"
+      ],
+      "id": [
+        "T1053"
+      ],
+      "tactic": [
+        "Execution",
+        "Persistence",
+        "Privilege Escalation"
+      ]
+    },
+    "id": "60228"
+  },
+  "decoder": {
+    "name": "windows_eventchannel"
+  },
+  "input": {
+    "type": "log"
+  },
+  "@timestamp": "2026-09-23T17:19:43.015Z",
+  "location": "EventChannel",
+  "id": "1790183983.1418711",
+  "timestamp": "2026-09-23T17:19:43.015+0000"
+}

@@ -1,0 +1,12 @@
+# Compose racine : agrège les stacks. Le .env racine est injecté dans chaque sous-fichier (forme longue).
+name: soc-ai-agentic
+
+include:
+  - path: wazuh/docker-compose.yml
+    env_file: .env
+  - path: thehive/docker-compose.yml
+    env_file: .env
+  - path: shuffle/docker-compose.yml
+    env_file: .env
+  - path: triage-agent/docker-compose.yml
+    env_file: .env

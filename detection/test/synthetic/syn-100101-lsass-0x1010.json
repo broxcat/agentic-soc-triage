@@ -1,0 +1,52 @@
+{
+  "agent": {
+    "id": "002",
+    "name": "win11-lab01",
+    "ip": "192.168.0.101"
+  },
+  "manager": {
+    "name": "wazuh.manager"
+  },
+  "decoder": {
+    "name": "windows_eventchannel"
+  },
+  "timestamp": "2026-09-23T18:16:05.979+0000",
+  "data": {
+    "win": {
+      "system": {
+        "providerName": "Microsoft-Windows-Sysmon",
+        "providerGuid": "{5770385f-c22a-43e0-bf4c-06f5698ffbd9}",
+        "eventID": "10",
+        "version": "3",
+        "level": "4",
+        "task": "10",
+        "opcode": "0",
+        "keywords": "0x8000000000000000",
+        "systemTime": "2026-09-23T18:16:02.7688249Z",
+        "eventRecordID": "14051",
+        "processID": "5052",
+        "threadID": "5960",
+        "channel": "Microsoft-Windows-Sysmon/Operational",
+        "computer": "DESKTOP-C7MR45U",
+        "severityValue": "INFORMATION",
+        "message": "\"Process accessed:\r\nRuleName: technique_id=T1003.001,technique_name=LSASS Memory\r\nUtcTime: 2026-09-23 18:16:02.768\r\nSourceProcessGUID: {7caaa456-fde1-6ab3-3c00-000000001c00}\r\nSourceProcessId: 4024\r\nSourceThreadId: 3184\r\nSourceImage: C:\\WINDOWS\\system32\\svchost.exe\r\nTargetProcessGUID: {7caaa456-fde1-6ab3-0e00-000000001c00}\r\nTargetProcessId: 1768\r\nTargetImage: C:\\WINDOWS\\system32\\lsass.exe\r\nGrantedAccess: 0x100000\r\nCallTrace: C:\\WINDOWS\\SYSTEM32\\ntdll.dll+161284|C:\\WINDOWS\\System32\\KERNELBASE.dll+23b56|c:\\windows\\system32\\cryptsvc.dll+3f0b|c:\\windows\\system32\\cryptsvc.dll+3c64|C:\\WINDOWS\\System32\\RPCRT4.dll+d3573|C:\\WINDOWS\\System32\\RPCRT4.dll+d570e|C:\\WINDOWS\\System32\\RPCRT4.dll+8a1ec|C:\\WINDOWS\\System32\\RPCRT4.dll+87b27|C:\\WINDOWS\\System32\\RPCRT4.dll+50f44|C:\\WINDOWS\\System32\\RPCRT4.dll+51f58|C:\\WINDOWS\\System32\\RPCRT4.dll+3f0e4|C:\\WINDOWS\\System32\\RPCRT4.dll+4f4ac|C:\\WINDOWS\\System32\\RPCRT4.dll+554ac|C:\\WINDOWS\\System32\\RPCRT4.dll+54633|C:\\WINDOWS\\System32\\RPCRT4.dll+535d8|C:\\WINDOWS\\SYSTEM32\\ntdll.dll+19eee|C:\\WINDOWS\\SYSTEM32\\ntdll.dll+1a843|C:\\WINDOWS\\System32\\KERNEL32.DLL+2cd87|C:\\WINDOWS\\SYSTEM32\\ntdll.dll+acaec\r\nSourceUser: NT AUTHORITY\\NETWORK SERVICE\r\nTargetUser: NT AUTHORITY\\SYSTEM\""
+      },
+      "eventdata": {
+        "ruleName": "technique_id=T1003.001,technique_name=LSASS Memory",
+        "utcTime": "2026-09-23 18:16:02.768",
+        "sourceProcessGUID": "{7caaa456-fde1-6ab3-3c00-000000001c00}",
+        "sourceProcessId": "4024",
+        "sourceThreadId": "3184",
+        "sourceImage": "C:\\\\Users\\\\lab\\\\dump.exe",
+        "targetProcessGUID": "{7caaa456-fde1-6ab3-0e00-000000001c00}",
+        "targetProcessId": "1768",
+        "targetImage": "C:\\\\WINDOWS\\\\system32\\\\lsass.exe",
+        "grantedAccess": "0x1010",
+        "callTrace": "C:\\\\WINDOWS\\\\SYSTEM32\\\\ntdll.dll+161284|C:\\\\WINDOWS\\\\System32\\\\KERNELBASE.dll+23b56|c:\\\\windows\\\\system32\\\\cryptsvc.dll+3f0b|c:\\\\windows\\\\system32\\\\cryptsvc.dll+3c64|C:\\\\WINDOWS\\\\System32\\\\RPCRT4.dll+d3573|C:\\\\WINDOWS\\\\System32\\\\RPCRT4.dll+d570e|C:\\\\WINDOWS\\\\System32\\\\RPCRT4.dll+8a1ec|C:\\\\WINDOWS\\\\System32\\\\RPCRT4.dll+87b27|C:\\\\WINDOWS\\\\System32\\\\RPCRT4.dll+50f44|C:\\\\WINDOWS\\\\System32\\\\RPCRT4.dll+51f58|C:\\\\WINDOWS\\\\System32\\\\RPCRT4.dll+3f0e4|C:\\\\WINDOWS\\\\System32\\\\RPCRT4.dll+4f4ac|C:\\\\WINDOWS\\\\System32\\\\RPCRT4.dll+554ac|C:\\\\WINDOWS\\\\System32\\\\RPCRT4.dll+54633|C:\\\\WINDOWS\\\\System32\\\\RPCRT4.dll+535d8|C:\\\\WINDOWS\\\\SYSTEM32\\\\ntdll.dll+19eee|C:\\\\WINDOWS\\\\SYSTEM32\\\\ntdll.dll+1a843|C:\\\\WINDOWS\\\\System32\\\\KERNEL32.DLL+2cd87|C:\\\\WINDOWS\\\\SYSTEM32\\\\ntdll.dll+acaec",
+        "sourceUser": "NT AUTHORITY\\\\NETWORK SERVICE",
+        "targetUser": "NT AUTHORITY\\\\SYSTEM"
+      }
+    }
+  },
+  "_note_corpus": "SYNTHETIQUE (derive de benign/100101-lsass-access-svchost-cryptsvc-BENIGN.json) : accès lsass 0x1010"
+}

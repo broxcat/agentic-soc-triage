@@ -1,0 +1,188 @@
+# Stack Wazuh single-node (Indexer, Manager, Dashboard).
+# Adapté de wazuh/upstream/single-node/docker-compose.yml (tag v4.14.7), sans le modifier.
+# Toutes les variables viennent du .env racine (voir docker-compose.yml racine).
+
+services:
+  # --- Wazuh Indexer (OpenSearch) : jamais publié sur l'hôte ---
+  wazuh.indexer:
+    image: wazuh/wazuh-indexer:${WAZUH_VERSION}
+    container_name: wazuh.indexer
+    hostname: wazuh.indexer
+    restart: unless-stopped
+    mem_limit: ${WAZUH_INDEXER_MEM_LIMIT}
+    cpus: ${WAZUH_INDEXER_CPUS}
+    environment:
+      - OPENSEARCH_JAVA_OPTS=${WAZUH_INDEXER_JAVA_OPTS}
+      # Utilisé uniquement par le healthcheck (évalué dans le conteneur via $$)
+      - INDEXER_USERNAME=${INDEXER_USERNAME}
+      - INDEXER_PASSWORD=${INDEXER_PASSWORD}
+    # memlock illimité (pas de swap du heap) et nombre de fichiers ouverts, comme l'upstream
+    ulimits:
+      memlock:
+        soft: -1
+        hard: -1
+      nofile:
+        soft: 65536
+        hard: 65536
+    volumes:
+      - wazuh_indexer_data:/var/lib/wazuh-indexer
+      # Certificats générés par scripts/gen-certs.sh (lecture seule)
+      - ../certs/wazuh/root-ca.pem:/usr/share/wazuh-indexer/config/certs/root-ca.pem:ro
+      - ../certs/wazuh/wazuh.indexer-key.pem:/usr/share/wazuh-indexer/config/certs/wazuh.indexer.key:ro
+      - ../certs/wazuh/wazuh.indexer.pem:/usr/share/wazuh-indexer/config/certs/wazuh.indexer.pem:ro
+      - ../certs/wazuh/admin.pem:/usr/share/wazuh-indexer/config/certs/admin.pem:ro
+      - ../certs/wazuh/admin-key.pem:/usr/share/wazuh-indexer/config/certs/admin-key.pem:ro
+      # Configuration (internal_users.yml est rendu par scripts/gen-secrets.sh)
+      - ./config/wazuh_indexer/wazuh.indexer.yml:/usr/share/wazuh-indexer/config/opensearch.yml:ro
+      - ./config/wazuh_indexer/internal_users.yml:/usr/share/wazuh-indexer/config/opensearch-security/internal_users.yml:ro
+    networks:
+      - wazuh_net
+      # Phase 2B : lecture par l'agent de triage (compte svc-soar, lecture seule) depuis soc_backbone. Toujours NON publié sur l'hôte (aucune clé `ports`).
+      - soc_backbone
+    healthcheck:
+      # Réussit si le cluster est green ou yellow (single-node : yellow est normal)
+      test: ["CMD-SHELL", "curl -sk -u $$INDEXER_USERNAME:$$INDEXER_PASSWORD https://localhost:9200/_cluster/health | grep -qE '\"status\":\"(green|yellow)\"'"]
+      interval: 15s
+      timeout: 10s
+      retries: 20
+      start_period: 180s
+
+  # --- Wazuh Manager : agents, API, et pont vers soc_backbone ---
+  wazuh.manager:
+    image: wazuh/wazuh-manager:${WAZUH_VERSION}
+    container_name: wazuh.manager
+    hostname: wazuh.manager
+    restart: unless-stopped
+    mem_limit: ${WAZUH_MANAGER_MEM_LIMIT}
+    cpus: ${WAZUH_MANAGER_CPUS}
+    # Chaque publication porte une IP explicite (Docker contourne UFW)
+    ports:
+      - "${SOC_API_BIND_IP}:${WAZUH_API_PORT}:55000"
+      - "${SOC_AGENT_BIND_IP}:${WAZUH_AGENT_PORT}:1514"
+      - "${SOC_AGENT_BIND_IP}:${WAZUH_ENROLL_PORT}:1515"
+      # Syslog : désactivé par défaut, à décommenter si nécessaire
+      # - "${SOC_AGENT_BIND_IP}:5514:514/udp"
+    ulimits:
+      memlock:
+        soft: -1
+        hard: -1
+      nofile:
+        soft: 655360
+        hard: 655360
+    environment:
+      # Les guillemets font partie de la valeur : l'entrypoint l'insère telle quelle dans filebeat.yml (comme l'upstream)
+      - INDEXER_URL="https://wazuh.indexer:9200"
+      - INDEXER_USERNAME=${INDEXER_USERNAME}
+      - INDEXER_PASSWORD=${INDEXER_PASSWORD}
+      - FILEBEAT_SSL_VERIFICATION_MODE=full
+      - SSL_CERTIFICATE_AUTHORITIES=/etc/ssl/root-ca.pem
+      - SSL_CERTIFICATE=/etc/ssl/filebeat.pem
+      - SSL_KEY=/etc/ssl/filebeat.key
+      # Compte de l'API Wazuh, créé par l'entrypoint
+      - API_USERNAME=${API_USERNAME}
+      - API_PASSWORD=${API_PASSWORD}
+      # Token du webhook Shuffle, lu par l'integration personnalisee custom-shuffle-auth (jamais dans ossec.conf)
+      - SHUFFLE_WEBHOOK_TOKEN=${SHUFFLE_WEBHOOK_TOKEN}
+    volumes:
+      - wazuh_api_configuration:/var/ossec/api/configuration
+      - wazuh_etc:/var/ossec/etc
+      - wazuh_logs:/var/ossec/logs
+      - wazuh_queue:/var/ossec/queue
+      - wazuh_var_multigroups:/var/ossec/var/multigroups
+      - wazuh_integrations:/var/ossec/integrations
+      - wazuh_active_response:/var/ossec/active-response/bin
+      - wazuh_agentless:/var/ossec/agentless
+      - wazuh_wodles:/var/ossec/wodles
+      - wazuh_filebeat_etc:/etc/filebeat
+      - wazuh_filebeat_var:/var/lib/filebeat
+      # Certificats Filebeat et configuration du manager (lecture seule)
+      - ../certs/wazuh/root-ca-manager.pem:/etc/ssl/root-ca.pem:ro
+      - ../certs/wazuh/wazuh.manager.pem:/etc/ssl/filebeat.pem:ro
+      - ../certs/wazuh/wazuh.manager-key.pem:/etc/ssl/filebeat.key:ro
+      - ./config/wazuh_cluster/wazuh_manager.conf:/wazuh-config-mount/etc/ossec.conf:ro
+      # Règles de détection de la phase 2A (100100-100109) : copiées sur /var/ossec/etc/rules à la CRÉATION du conteneur (pas au simple restart)
+      - ./config/rules/local_rules.xml:/wazuh-config-mount/etc/rules/local_rules.xml:ro
+      # Integration personnalisee Wazuh -> Shuffle avec en-tete d'authentification (copiee sur /var/ossec/integrations a la CREATION du conteneur)
+      - ./config/integrations:/wazuh-config-mount/integrations:ro
+    networks:
+      - wazuh_net
+      # Seul service Wazuh joignable depuis Shuffle et TheHive
+      - soc_backbone
+    depends_on:
+      wazuh.indexer:
+        condition: service_healthy
+    healthcheck:
+      # L'API répond (200 ou 401 sans authentification) : le manager est démarré
+      test: ["CMD-SHELL", "curl -sk -o /dev/null -w '%{http_code}' https://localhost:55000/ | grep -qE '^(200|401)$$'"]
+      interval: 15s
+      timeout: 10s
+      retries: 20
+      start_period: 180s
+
+  # --- Wazuh Dashboard : HTTPS sur 127.0.0.1 uniquement ---
+  wazuh.dashboard:
+    image: wazuh/wazuh-dashboard:${WAZUH_VERSION}
+    container_name: wazuh.dashboard
+    hostname: wazuh.dashboard
+    restart: unless-stopped
+    mem_limit: ${WAZUH_DASHBOARD_MEM_LIMIT}
+    cpus: ${WAZUH_DASHBOARD_CPUS}
+    ports:
+      - "${SOC_WEB_BIND_IP}:${WAZUH_DASHBOARD_PORT}:5601"
+    environment:
+      - INDEXER_USERNAME=${INDEXER_USERNAME}
+      - INDEXER_PASSWORD=${INDEXER_PASSWORD}
+      - WAZUH_API_URL=https://wazuh.manager
+      - DASHBOARD_USERNAME=${DASHBOARD_USERNAME}
+      - DASHBOARD_PASSWORD=${DASHBOARD_PASSWORD}
+      - API_USERNAME=${API_USERNAME}
+      - API_PASSWORD=${API_PASSWORD}
+    volumes:
+      - ../certs/wazuh/wazuh.dashboard.pem:/usr/share/wazuh-dashboard/certs/wazuh-dashboard.pem:ro
+      - ../certs/wazuh/wazuh.dashboard-key.pem:/usr/share/wazuh-dashboard/certs/wazuh-dashboard-key.pem:ro
+      - ../certs/wazuh/root-ca.pem:/usr/share/wazuh-dashboard/certs/root-ca.pem:ro
+      - ./config/wazuh_dashboard/opensearch_dashboards.yml:/usr/share/wazuh-dashboard/config/opensearch_dashboards.yml:ro
+      # wazuh.yml est rendu par scripts/gen-secrets.sh
+      - ./config/wazuh_dashboard/wazuh.yml:/usr/share/wazuh-dashboard/data/wazuh/config/wazuh.yml:ro
+      - wazuh_dashboard_config:/usr/share/wazuh-dashboard/data/wazuh/config
+      - wazuh_dashboard_custom:/usr/share/wazuh-dashboard/plugins/wazuh/public/assets/custom
+    networks:
+      - wazuh_net
+    depends_on:
+      wazuh.indexer:
+        condition: service_healthy
+      wazuh.manager:
+        condition: service_healthy
+    healthcheck:
+      # /api/status renvoie 200 quand le dashboard est prêt et joint l'indexer (authentifié)
+      test: ["CMD-SHELL", "curl -sk -o /dev/null -w '%{http_code}' -u $$INDEXER_USERNAME:$$INDEXER_PASSWORD https://localhost:5601/api/status | grep -q '^200$$'"]
+      interval: 15s
+      timeout: 10s
+      retries: 20
+      start_period: 180s
+
+# Réseau interne de la stack : isole l'indexer
+networks:
+  wazuh_net:
+    name: wazuh_net
+    driver: bridge
+  # Réseau partagé inter-stacks, créé par scripts/bootstrap.sh
+  soc_backbone:
+    external: true
+
+# Volumes de données nommés, préfixés par stack
+volumes:
+  wazuh_api_configuration:
+  wazuh_etc:
+  wazuh_logs:
+  wazuh_queue:
+  wazuh_var_multigroups:
+  wazuh_integrations:
+  wazuh_active_response:
+  wazuh_agentless:
+  wazuh_wodles:
+  wazuh_filebeat_etc:
+  wazuh_filebeat_var:
+  wazuh_indexer_data:
+  wazuh_dashboard_config:
+  wazuh_dashboard_custom:

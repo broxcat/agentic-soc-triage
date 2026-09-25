@@ -1,0 +1,80 @@
+{
+  "agent": {
+    "ip": "192.168.0.101",
+    "name": "win11-lab01",
+    "id": "002"
+  },
+  "manager": {
+    "name": "wazuh.manager"
+  },
+  "data": {
+    "win": {
+      "system": {
+        "eventID": "1102",
+        "keywords": "0x4020000000000000",
+        "providerGuid": "{fc65ddd8-d6ef-4962-83d5-6e5cfe9ce148}",
+        "level": "4",
+        "channel": "Security",
+        "opcode": "0",
+        "message": "\"The audit log was cleared.\r\nSubject:\r\n\tSecurity ID:\tS-1-5-21-2047788417-3228829645-2100059012-1000\r\n\tAccount Name:\tbrokcat\r\n\tDomain Name:\tDESKTOP-C7MR45U\r\n\tLogon ID:\t0x8142D\"",
+        "version": "1",
+        "systemTime": "2026-09-23T06:02:43.4582013Z",
+        "eventRecordID": "77228",
+        "threadID": "9928",
+        "computer": "DESKTOP-C7MR45U",
+        "task": "104",
+        "processID": "3740",
+        "severityValue": "INFORMATION",
+        "providerName": "Microsoft-Windows-Eventlog"
+      },
+      "logFileCleared": {
+        "subjectLogonId": "0x8142d",
+        "clientProcessId": "4332",
+        "subjectUserSid": "S-1-5-21-2047788417-3228829645-2100059012-1000",
+        "subjectDomainName": "DESKTOP-C7MR45U",
+        "clientProcessStartKey": "7599824371188245",
+        "subjectUserName": "brokcat"
+      }
+    }
+  },
+  "rule": {
+    "firedtimes": 1,
+    "mail": false,
+    "level": 5,
+    "description": "The audit log was cleared",
+    "groups": [
+      "windows",
+      "windows_logs",
+      "log_clearing_auditlog"
+    ],
+    "mitre": {
+      "technique": [
+        "Indicator Removal"
+      ],
+      "id": [
+        "T1070"
+      ],
+      "tactic": [
+        "Defense Evasion"
+      ]
+    },
+    "id": "63103",
+    "gpg13": [
+      "10.1"
+    ],
+    "gdpr": [
+      "II_5.1.f",
+      "IV_30.1.g"
+    ]
+  },
+  "decoder": {
+    "name": "windows_eventchannel"
+  },
+  "input": {
+    "type": "log"
+  },
+  "@timestamp": "2026-09-23T06:02:45.972Z",
+  "location": "EventChannel",
+  "id": "1790143365.694389",
+  "timestamp": "2026-09-23T06:02:45.972+0000"
+}

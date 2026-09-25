@@ -1,0 +1,92 @@
+{
+  "agent": {
+    "ip": "192.168.0.101",
+    "name": "win11-lab01",
+    "id": "002"
+  },
+  "manager": {
+    "name": "wazuh.manager"
+  },
+  "data": {
+    "win": {
+      "eventdata": {
+        "originalFileName": "REGSVR32.EXE",
+        "image": "C:\\\\Windows\\\\System32\\\\regsvr32.exe",
+        "product": "Microsoft® Windows® Operating System",
+        "parentProcessGuid": "{7caaa456-fabe-6ab2-0003-000000001a00}",
+        "description": "Microsoft(C) Register Server",
+        "logonGuid": "{7caaa456-eecf-6ab2-e163-080000000000}",
+        "parentCommandLine": "\\\"cmd.exe\\\" /c C:\\\\Windows\\\\system32\\\\regsvr32.exe /s /u /i:\\\"C:\\\\AtomicRedTeam\\\\atomics\\\\T1218.010\\\\src\\\\RegSvr32.sct\\\" scrobj.dll",
+        "processGuid": "{7caaa456-fabe-6ab2-0203-000000001a00}",
+        "logonId": "0x863e1",
+        "parentProcessId": "3008",
+        "processId": "20992",
+        "currentDirectory": "C:\\\\Users\\\\brokcat\\\\AppData\\\\Local\\\\Temp\\\\",
+        "utcTime": "2026-09-22 22:01:34.095",
+        "hashes": "MD5=EAD898FD4D17A88D8D5EFA5274C3685E,SHA256=E2546FE32071EAA351F1FD188EBF6D3C2787AA186A6A42156A7B75BC881E14D2,IMPHASH=10D1FFA42279D9AD5F7D86AA68BD3C25",
+        "parentImage": "C:\\\\Windows\\\\System32\\\\cmd.exe",
+        "company": "Microsoft Corporation",
+        "commandLine": "C:\\\\Windows\\\\system32\\\\regsvr32.exe  /s /u /i:\\\"C:\\\\AtomicRedTeam\\\\atomics\\\\T1218.010\\\\src\\\\RegSvr32.sct\\\" scrobj.dll",
+        "integrityLevel": "High",
+        "fileVersion": "10.0.26100.9278 (WinBuild.160101.0800)",
+        "user": "DESKTOP-C7MR45U\\\\brokcat",
+        "terminalSessionId": "1",
+        "parentUser": "DESKTOP-C7MR45U\\\\brokcat"
+      },
+      "system": {
+        "eventID": "1",
+        "keywords": "0x8000000000000000",
+        "providerGuid": "{5770385f-c22a-43e0-bf4c-06f5698ffbd9}",
+        "level": "4",
+        "channel": "Microsoft-Windows-Sysmon/Operational",
+        "opcode": "0",
+        "message": "\"Process Create:\r\nRuleName: -\r\nUtcTime: 2026-09-22 22:01:34.095\r\nProcessGuid: {7caaa456-fabe-6ab2-0203-000000001a00}\r\nProcessId: 20992\r\nImage: C:\\Windows\\System32\\regsvr32.exe\r\nFileVersion: 10.0.26100.9278 (WinBuild.160101.0800)\r\nDescription: Microsoft(C) Register Server\r\nProduct: Microsoft® Windows® Operating System\r\nCompany: Microsoft Corporation\r\nOriginalFileName: REGSVR32.EXE\r\nCommandLine: C:\\Windows\\system32\\regsvr32.exe  /s /u /i:\"C:\\AtomicRedTeam\\atomics\\T1218.010\\src\\RegSvr32.sct\" scrobj.dll\r\nCurrentDirectory: C:\\Users\\brokcat\\AppData\\Local\\Temp\\\r\nUser: DESKTOP-C7MR45U\\brokcat\r\nLogonGuid: {7caaa456-eecf-6ab2-e163-080000000000}\r\nLogonId: 0x863E1\r\nTerminalSessionId: 1\r\nIntegrityLevel: High\r\nHashes: MD5=EAD898FD4D17A88D8D5EFA5274C3685E,SHA256=E2546FE32071EAA351F1FD188EBF6D3C2787AA186A6A42156A7B75BC881E14D2,IMPHASH=10D1FFA42279D9AD5F7D86AA68BD3C25\r\nParentProcessGuid: {7caaa456-fabe-6ab2-0003-000000001a00}\r\nParentProcessId: 3008\r\nParentImage: C:\\Windows\\System32\\cmd.exe\r\nParentCommandLine: \"cmd.exe\" /c C:\\Windows\\system32\\regsvr32.exe /s /u /i:\"C:\\AtomicRedTeam\\atomics\\T1218.010\\src\\RegSvr32.sct\" scrobj.dll\r\nParentUser: DESKTOP-C7MR45U\\brokcat\"",
+        "version": "5",
+        "systemTime": "2026-09-22T22:01:34.1065058Z",
+        "eventRecordID": "6990",
+        "threadID": "6140",
+        "computer": "DESKTOP-C7MR45U",
+        "task": "1",
+        "processID": "3552",
+        "severityValue": "INFORMATION",
+        "providerName": "Microsoft-Windows-Sysmon"
+      }
+    }
+  },
+  "rule": {
+    "firedtimes": 5,
+    "mail": false,
+    "level": 3,
+    "description": "Suspicious Windows cmd shell execution",
+    "groups": [
+      "sysmon",
+      "sysmon_eid1_detections",
+      "windows"
+    ],
+    "mitre": {
+      "technique": [
+        "Account Discovery",
+        "Windows Command Shell"
+      ],
+      "id": [
+        "T1087",
+        "T1059.003"
+      ],
+      "tactic": [
+        "Discovery",
+        "Execution"
+      ]
+    },
+    "id": "92032"
+  },
+  "decoder": {
+    "name": "windows_eventchannel"
+  },
+  "input": {
+    "type": "log"
+  },
+  "@timestamp": "2026-09-22T22:01:36.106Z",
+  "location": "EventChannel",
+  "id": "1790114496.5217084",
+  "timestamp": "2026-09-22T22:01:36.106+0000"
+}

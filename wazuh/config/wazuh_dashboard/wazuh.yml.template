@@ -1,0 +1,7 @@
+hosts:
+  - 1513629884013:
+      url: "https://wazuh.manager"
+      port: 55000
+      username: __API_USERNAME__
+      password: "__API_PASSWORD__"
+      run_as: true

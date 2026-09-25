@@ -1,0 +1,104 @@
+{
+  "agent": {
+    "ip": "192.168.0.101",
+    "name": "win11-lab01",
+    "id": "002"
+  },
+  "manager": {
+    "name": "wazuh.manager"
+  },
+  "data": {
+    "win": {
+      "eventdata": {
+        "subjectLogonId": "0x863e1",
+        "targetUserName": "Administrators",
+        "memberSid": "S-1-5-21-2047788417-3228829645-2100059012-1003",
+        "subjectUserSid": "S-1-5-21-2047788417-3228829645-2100059012-1000",
+        "subjectDomainName": "DESKTOP-C7MR45U",
+        "targetDomainName": "Builtin",
+        "targetSid": "S-1-5-32-544",
+        "subjectUserName": "brokcat"
+      },
+      "system": {
+        "eventID": "4732",
+        "keywords": "0x8020000000000000",
+        "providerGuid": "{54849625-5478-4994-a5ba-3e3b0328c30d}",
+        "level": "0",
+        "channel": "Security",
+        "opcode": "0",
+        "message": "\"A member was added to a security-enabled local group.\r\n\r\nSubject:\r\n\tSecurity ID:\t\tS-1-5-21-2047788417-3228829645-2100059012-1000\r\n\tAccount Name:\t\tbrokcat\r\n\tAccount Domain:\t\tDESKTOP-C7MR45U\r\n\tLogon ID:\t\t0x863E1\r\n\r\nMember:\r\n\tSecurity ID:\t\tS-1-5-21-2047788417-3228829645-2100059012-1003\r\n\tAccount Name:\t\t-\r\n\r\nGroup:\r\n\tSecurity ID:\t\tS-1-5-32-544\r\n\tGroup Name:\t\tAdministrators\r\n\tGroup Domain:\t\tBuiltin\r\n\r\nAdditional Information:\r\n\tPrivileges:\t\t-\"",
+        "version": "0",
+        "systemTime": "2026-09-22T21:59:27.2867545Z",
+        "eventRecordID": "76879",
+        "threadID": "9856",
+        "computer": "DESKTOP-C7MR45U",
+        "task": "13826",
+        "processID": "1780",
+        "severityValue": "AUDIT_SUCCESS",
+        "providerName": "Microsoft-Windows-Security-Auditing"
+      }
+    }
+  },
+  "rule": {
+    "mail": true,
+    "level": 12,
+    "pci_dss": [
+      "8.1.2",
+      "10.2.5"
+    ],
+    "hipaa": [
+      "164.312.a.2.I",
+      "164.312.a.2.II",
+      "164.312.b"
+    ],
+    "tsc": [
+      "CC6.8",
+      "CC7.2",
+      "CC7.3"
+    ],
+    "description": "Administrators Group Changed",
+    "groups": [
+      "windows",
+      "windows_security",
+      "group_changed",
+      "win_group_changed"
+    ],
+    "nist_800_53": [
+      "AC.2",
+      "IA.4",
+      "AU.14",
+      "AC.7"
+    ],
+    "gdpr": [
+      "IV_35.7.d",
+      "IV_32.2"
+    ],
+    "firedtimes": 1,
+    "mitre": {
+      "technique": [
+        "Domain Policy Modification"
+      ],
+      "id": [
+        "T1484"
+      ],
+      "tactic": [
+        "Defense Evasion",
+        "Privilege Escalation"
+      ]
+    },
+    "id": "60154",
+    "gpg13": [
+      "7.10"
+    ]
+  },
+  "decoder": {
+    "name": "windows_eventchannel"
+  },
+  "input": {
+    "type": "log"
+  },
+  "@timestamp": "2026-09-22T21:59:30.211Z",
+  "location": "EventChannel",
+  "id": "1790114370.5081181",
+  "timestamp": "2026-09-22T21:59:30.211+0000"
+}

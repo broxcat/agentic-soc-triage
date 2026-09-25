@@ -1,0 +1,89 @@
+{
+  "agent": {
+    "ip": "192.168.0.101",
+    "name": "win11-lab01",
+    "id": "002"
+  },
+  "manager": {
+    "name": "wazuh.manager"
+  },
+  "data": {
+    "win": {
+      "eventdata": {
+        "originalFileName": "PowerShell.EXE",
+        "image": "C:\\\\Windows\\\\System32\\\\WindowsPowerShell\\\\v1.0\\\\powershell.exe",
+        "product": "Microsoft® Windows® Operating System",
+        "parentProcessGuid": "{7caaa456-69cc-6ab3-e301-000000001b00}",
+        "description": "Windows PowerShell",
+        "logonGuid": "{7caaa456-67c6-6ab3-2d14-080000000000}",
+        "parentCommandLine": "\\\"C:\\\\Windows\\\\System32\\\\WindowsPowerShell\\\\v1.0\\\\powershell.exe\\\"",
+        "processGuid": "{7caaa456-6c80-6ab3-2202-000000001b00}",
+        "logonId": "0x8142d",
+        "parentProcessId": "12524",
+        "processId": "7624",
+        "currentDirectory": "C:\\\\WINDOWS\\\\system32\\\\",
+        "utcTime": "2026-09-23 06:06:56.479",
+        "hashes": "MD5=61F649A6FDC374A6BF36C860519E017C,SHA256=8BB6FA8C283B4D92120B1EF249A9B311B0F804D4CABBE9981159976C8BE76A5E,IMPHASH=2F87CE4617F593D7148B739BBF06D059",
+        "parentImage": "C:\\\\Windows\\\\System32\\\\WindowsPowerShell\\\\v1.0\\\\powershell.exe",
+        "company": "Microsoft Corporation",
+        "commandLine": "\\\"C:\\\\WINDOWS\\\\System32\\\\WindowsPowerShell\\\\v1.0\\\\powershell.exe\\\" -Command \\\"Set-MpPreference -DisableRealtimeMonitoring `$true; Start-Sleep 3; Set-MpPreference -DisableRealtimeMonitoring `$false\\\"",
+        "integrityLevel": "High",
+        "fileVersion": "10.0.26100.9278 (WinBuild.160101.0800)",
+        "user": "DESKTOP-C7MR45U\\\\brokcat",
+        "terminalSessionId": "1",
+        "parentUser": "DESKTOP-C7MR45U\\\\brokcat"
+      },
+      "system": {
+        "eventID": "1",
+        "keywords": "0x8000000000000000",
+        "providerGuid": "{5770385f-c22a-43e0-bf4c-06f5698ffbd9}",
+        "level": "4",
+        "channel": "Microsoft-Windows-Sysmon/Operational",
+        "opcode": "0",
+        "message": "\"Process Create:\r\nRuleName: -\r\nUtcTime: 2026-09-23 06:06:56.479\r\nProcessGuid: {7caaa456-6c80-6ab3-2202-000000001b00}\r\nProcessId: 7624\r\nImage: C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe\r\nFileVersion: 10.0.26100.9278 (WinBuild.160101.0800)\r\nDescription: Windows PowerShell\r\nProduct: Microsoft® Windows® Operating System\r\nCompany: Microsoft Corporation\r\nOriginalFileName: PowerShell.EXE\r\nCommandLine: \"C:\\WINDOWS\\System32\\WindowsPowerShell\\v1.0\\powershell.exe\" -Command \"Set-MpPreference -DisableRealtimeMonitoring `$true; Start-Sleep 3; Set-MpPreference -DisableRealtimeMonitoring `$false\" \r\nCurrentDirectory: C:\\WINDOWS\\system32\\\r\nUser: DESKTOP-C7MR45U\\brokcat\r\nLogonGuid: {7caaa456-67c6-6ab3-2d14-080000000000}\r\nLogonId: 0x8142D\r\nTerminalSessionId: 1\r\nIntegrityLevel: High\r\nHashes: MD5=61F649A6FDC374A6BF36C860519E017C,SHA256=8BB6FA8C283B4D92120B1EF249A9B311B0F804D4CABBE9981159976C8BE76A5E,IMPHASH=2F87CE4617F593D7148B739BBF06D059\r\nParentProcessGuid: {7caaa456-69cc-6ab3-e301-000000001b00}\r\nParentProcessId: 12524\r\nParentImage: C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe\r\nParentCommandLine: \"C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe\" \r\nParentUser: DESKTOP-C7MR45U\\brokcat\"",
+        "version": "5",
+        "systemTime": "2026-09-23T06:06:56.5044217Z",
+        "eventRecordID": "9137",
+        "threadID": "6088",
+        "computer": "DESKTOP-C7MR45U",
+        "task": "1",
+        "processID": "5116",
+        "severityValue": "INFORMATION",
+        "providerName": "Microsoft-Windows-Sysmon"
+      }
+    }
+  },
+  "rule": {
+    "firedtimes": 1,
+    "mail": false,
+    "level": 4,
+    "description": "Powershell process spawned powershell instance",
+    "groups": [
+      "sysmon",
+      "sysmon_eid1_detections",
+      "windows"
+    ],
+    "mitre": {
+      "technique": [
+        "PowerShell"
+      ],
+      "id": [
+        "T1059.001"
+      ],
+      "tactic": [
+        "Execution"
+      ]
+    },
+    "id": "92027"
+  },
+  "decoder": {
+    "name": "windows_eventchannel"
+  },
+  "input": {
+    "type": "log"
+  },
+  "@timestamp": "2026-09-23T06:07:00.020Z",
+  "location": "EventChannel",
+  "id": "1790143620.696496",
+  "timestamp": "2026-09-23T06:07:00.020+0000"
+}

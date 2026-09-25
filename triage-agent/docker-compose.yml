@@ -1,0 +1,46 @@
+# Service de triage IA (phase 2B). Aucun port publié : joignable seulement sur soc_backbone (Shuffle l'appelle par http://triage-agent:8080).
+# Secrets par variables d'environnement issues de .env (jamais dans l'image ni dans ce fichier).
+services:
+  triage-agent:
+    build: ./
+    image: soc-ai-agentic/triage-agent:local
+    container_name: triage-agent
+    hostname: triage-agent
+    restart: unless-stopped
+    mem_limit: 512m
+    memswap_limit: 512m
+    cpus: 1
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    tmpfs: ["/tmp"]
+    environment:
+      - TRIAGE_AGENT_TOKEN=${TRIAGE_AGENT_TOKEN}
+      - THEHIVE_API_KEY_LLM=${THEHIVE_API_KEY_LLM}
+      - THEHIVE_URL=http://thehive:9000${THEHIVE_CONTEXT}/api/v1
+      - INDEXER_URL=https://wazuh.indexer:9200
+      - INDEXER_CA_FILE=/certs/root-ca.pem
+      - WAZUH_SVC_USER=${WAZUH_SVC_USER}
+      - WAZUH_SVC_PASSWORD=${WAZUH_SVC_PASSWORD}
+      - OLLAMA_BASE_URL=${OLLAMA_BASE_URL}
+      - LLM_MODEL=${LLM_MODEL}
+      - LLM_CONTEXT_LENGTH=${LLM_CONTEXT_LENGTH}
+      - AUDIT_LOG_FILE=/var/log/triage/audit.jsonl
+    volumes:
+      - ../certs/wazuh/root-ca.pem:/certs/root-ca.pem:ro
+      - triage_audit:/var/log/triage
+    networks:
+      - soc_backbone
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:8080/healthz', timeout=3).status == 200 else 1)"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+
+networks:
+  soc_backbone:
+    external: true
+
+volumes:
+  triage_audit:

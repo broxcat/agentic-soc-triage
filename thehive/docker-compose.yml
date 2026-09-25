@@ -1,0 +1,159 @@
+# Stack TheHive 5 (Cassandra, Elasticsearch, TheHive, Nginx TLS).
+# Adapté du profil "testing" de StrangeBeeCorp/docker (commit 9065d66673c96e3298799b89499212d82d37801f),
+# sans Cortex et sans modifier upstream. Les versions viennent de thehive/upstream/versions.env, via .env.
+# Attention : profil de prototypage. Sans licence, TheHive 5.7.6 passe en lecture seule après l'essai de 14 jours.
+
+services:
+  # --- Base de données principale (JanusGraph via CQL) ---
+  thehive-cassandra:
+    image: cassandra:${CASSANDRA_VERSION}
+    container_name: thehive-cassandra
+    hostname: thehive-cassandra
+    restart: unless-stopped
+    mem_limit: ${THEHIVE_CASSANDRA_MEM_LIMIT}
+    # Pas de swap, comme l'upstream
+    memswap_limit: ${THEHIVE_CASSANDRA_MEM_LIMIT}
+    cpus: ${THEHIVE_CASSANDRA_CPUS}
+    environment:
+      - CASSANDRA_CLUSTER_NAME=TheHive
+      - CASSANDRA_AUTHENTICATOR=PasswordAuthenticator
+      - CASSANDRA_NUM_TOKENS=4
+      - MAX_HEAP_SIZE=${THEHIVE_CASSANDRA_MAX_HEAP_SIZE}
+      - HEAP_NEWSIZE=${THEHIVE_CASSANDRA_HEAP_NEWSIZE}
+      # Utilisés uniquement par le healthcheck ($$ = évalué dans le conteneur)
+      - CASSANDRA_USER=${THEHIVE_CASSANDRA_USER}
+      - CASSANDRA_PASSWORD=${THEHIVE_CASSANDRA_PASSWORD}
+    volumes:
+      - thehive_cassandra_data:/var/lib/cassandra
+    networks:
+      - thehive_net
+    healthcheck:
+      test: ["CMD-SHELL", "cqlsh -u $$CASSANDRA_USER -p $$CASSANDRA_PASSWORD -e 'describe keyspaces' || exit 1"]
+      interval: 15s
+      timeout: 10s
+      retries: 10
+      start_period: 180s
+
+  # --- Index de recherche (sécurité xpack activée) ---
+  thehive-elasticsearch:
+    image: elasticsearch:${ELASTICSEARCH_VERSION}
+    container_name: thehive-elasticsearch
+    hostname: thehive-elasticsearch
+    restart: unless-stopped
+    mem_limit: ${THEHIVE_ES_MEM_LIMIT}
+    memswap_limit: ${THEHIVE_ES_MEM_LIMIT}
+    cpus: ${THEHIVE_ES_CPUS}
+    environment:
+      - http.host=0.0.0.0
+      - discovery.type=single-node
+      - cluster.name=hive
+      - thread_pool.search.queue_size=100000
+      - thread_pool.write.queue_size=100000
+      - bootstrap.memory_lock=true
+      - xpack.security.enabled=true
+      # Mot de passe de l'utilisateur "elastic"
+      - ELASTIC_PASSWORD=${THEHIVE_ELASTICSEARCH_PASSWORD}
+      - ES_JAVA_OPTS=${THEHIVE_ES_JAVA_OPTS}
+    # memlock illimité requis par bootstrap.memory_lock
+    ulimits:
+      memlock:
+        soft: -1
+        hard: -1
+      nofile:
+        soft: 65536
+        hard: 65536
+    volumes:
+      - thehive_elasticsearch_data:/usr/share/elasticsearch/data
+    networks:
+      - thehive_net
+    healthcheck:
+      test: ["CMD-SHELL", "curl -f -s -u elastic:$$ELASTIC_PASSWORD http://localhost:9200/_cluster/health | grep -qE '\"status\":\"(green|yellow)\"'"]
+      interval: 15s
+      timeout: 10s
+      retries: 10
+      start_period: 120s
+
+  # --- TheHive : HTTP uniquement, sur thehive_net et soc_backbone ---
+  thehive:
+    image: strangebee/thehive:${THEHIVE_VERSION}
+    container_name: thehive
+    hostname: thehive
+    restart: unless-stopped
+    # La configuration vient des fichiers montés ci-dessous, pas de la configuration par défaut de l'image
+    command: '--no-config --no-config-secret'
+    mem_limit: ${THEHIVE_MEM_LIMIT}
+    memswap_limit: ${THEHIVE_MEM_LIMIT}
+    cpus: ${THEHIVE_CPUS}
+    environment:
+      - JAVA_OPTS=${THEHIVE_JAVA_OPTS}
+    volumes:
+      # application.conf : sans connecteur Cortex. index.conf et secret.conf sont rendus par scripts/gen-secrets.sh
+      - ./config/application.conf:/etc/thehive/application.conf:ro
+      - ./config/index.conf:/etc/thehive/index.conf:ro
+      - ./config/secret.conf:/etc/thehive/secret.conf:ro
+      - ./config/logback.xml:/etc/thehive/logback.xml:ro
+      - thehive_files:/opt/thp/thehive/files
+      - thehive_logs:/var/log/thehive
+    networks:
+      - thehive_net
+      # Seul service TheHive joignable depuis Shuffle
+      - soc_backbone
+    depends_on:
+      thehive-elasticsearch:
+        condition: service_healthy
+      thehive-cassandra:
+        condition: service_healthy
+    healthcheck:
+      # Le contexte web est /thehive dans le profil testing
+      test: ["CMD-SHELL", "curl -s -f http://localhost:9000${THEHIVE_CONTEXT}/api/status || exit 1"]
+      interval: 15s
+      timeout: 10s
+      retries: 15
+      start_period: 240s
+
+  # --- Nginx : terminaison TLS, seul point publié sur l'hôte ---
+  thehive-nginx:
+    image: nginx:${NGINX_VERSION}
+    container_name: thehive-nginx
+    hostname: thehive-nginx
+    restart: unless-stopped
+    mem_limit: ${THEHIVE_NGINX_MEM_LIMIT}
+    cpus: ${THEHIVE_NGINX_CPUS}
+    environment:
+      SERVER_NAME: ${THEHIVE_SERVER_NAME}
+    ports:
+      - "${SOC_WEB_BIND_IP}:${THEHIVE_HTTPS_PORT}:443"
+    volumes:
+      # Gabarit rendu par l'image nginx (envsubst) au démarrage
+      - ./config/nginx.conf.template:/etc/nginx/templates/default.conf.template:ro
+      # Certificat auto-signé généré par scripts/gen-certs.sh (RSA 4096, 825 jours, SAN localhost/127.0.0.1)
+      - ../certs/thehive/server.crt:/etc/nginx/certs/server.crt:ro
+      - ../certs/thehive/server.key:/etc/nginx/certs/server.key:ro
+    networks:
+      - thehive_net
+    depends_on:
+      thehive:
+        condition: service_healthy
+    healthcheck:
+      # La racine redirige (302) vers /thehive/
+      test: ["CMD-SHELL", "curl -skf -o /dev/null https://localhost/ || exit 1"]
+      interval: 15s
+      timeout: 10s
+      retries: 10
+      start_period: 30s
+
+# Réseau interne de la stack : isole Cassandra et Elasticsearch
+networks:
+  thehive_net:
+    name: thehive_net
+    driver: bridge
+  # Réseau partagé inter-stacks, créé par scripts/bootstrap.sh
+  soc_backbone:
+    external: true
+
+# Volumes de données nommés, préfixés par stack
+volumes:
+  thehive_cassandra_data:
+  thehive_elasticsearch_data:
+  thehive_files:
+  thehive_logs:

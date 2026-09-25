@@ -1,0 +1,225 @@
+<!--
+  SOC AI Agentic - Phase 2A : 15 règles (IDs 100100 à 100109 : détections ; 100110 à 100114 : verdict Defender).
+  Écrites sur des événements réels capturés (detection/corpus/), testées dans le bac à sable (detection/test/logtest.sh).
+  Documentation, faux positifs et limites : detection/README.md et docs/upstream-notes.md.
+
+  Encodage réel des champs Wazuh (eventchannel) à respecter dans toutes les regex :
+    - les chemins ont leurs backslashes DOUBLÉS (C:\\Windows\\System32...) : on écrit \\+ pour un séparateur ;
+    - win.eventdata.commandLine contient '&' sous la forme '&amp;' et les sauts de ligne aplatis en espaces ;
+    - les noms de champs sont en minuscule initiale (commandLine, parentImage, originalFileName...) ;
+    - win.eventdata n'existe pas pour 1102/104 : leurs champs sont sous win.logFileCleared.
+    - canal Defender : les noms de champs contiennent une ESPACE (win.eventdata.action Name, threat Name, severity Name, path), pas de camelCase.
+
+  Piège du masquage : parmi les règles soeurs, la PREMIÈRE qui matche gagne, dans un ordre interne (92027, 92032, 92052
+  masquent souvent une règle attachée directement à 61603). Les règles Sysmon 1 sont donc attachées aussi à ces règles
+  génériques via <if_sid> : elles sont alors évaluées comme enfants de la règle qui a déclenché en premier.
+-->
+<group name="local,windows,soc_ai_agentic,">
+
+  <!-- 100100 : PowerShell lancé avec une commande encodée (-e / -enc / -EncodedCommand suivi d'un blob base64).
+       Corpus : 100100-encoded-powershell.json, 100109-wmi-invoker-powershell.json. 
+       FP : outils d'administration (SCCM, Intune, supervision) lançant PowerShell en -EncodedCommand ; non exclu (pas de base de référence). -->
+  <rule id="100100" level="12">
+    <if_sid>61603,92027,92032,92052</if_sid>
+    <field name="win.eventdata.originalFileName" type="pcre2">(?i)^PowerShell\.EXE$</field>
+    <field name="win.eventdata.commandLine" type="pcre2">(?i)\s-(e|ec|en|enc|enco|encod|encode|encoded|encodedcommand)\s+[A-Za-z0-9+/=]{20,}</field>
+    <description>Encoded PowerShell command execution: $(win.eventdata.parentImage) launched PowerShell with an encoded command</description>
+    <mitre>
+      <id>T1059.001</id>
+    </mitre>
+    <group>powershell,</group>
+  </rule>
+
+  <!-- 100101 : accès à la mémoire de lsass.exe avec un droit typique d'un dump d'identifiants.
+       Masques (grantedAccess) : 0x1010 et 0x40 (règle native 92900), 0x1fffff, 0x1f1fff, 0x143a (sysmon-modular, include_lsass_access).
+       Exclusions : Defender (MsMpEng) et WmiPrvSE, comme la config Sysmon du lab. Enfant de 92900 pour ne pas rétrograder le niveau.
+       Corpus : uniquement le cas BÉNIN benign/100101-lsass-access-svchost-cryptsvc-BENIGN.json (0x100000, ne doit PAS déclencher). 
+       FP : EDR/antivirus/sauvegarde tiers ouvrant lsass avec 0x1010/0x1fffff (seuls Defender et WmiPrvSE sont exclus) ; Gestionnaire des tâches sur lsass = vrai positif voulu. -->
+  <rule id="100101" level="14">
+    <if_sid>61612,92900</if_sid>
+    <field name="win.eventdata.targetImage" type="pcre2">(?i)\\+lsass\.exe$</field>
+    <field name="win.eventdata.grantedAccess" type="pcre2">(?i)^0x(1010|40|143a|1f1fff|1fffff)$</field>
+    <field name="win.eventdata.sourceImage" type="pcre2" negate="yes">(?i)(\\+MsMpEng\.exe$|\\+wbem\\+WmiPrvSE\.exe$)</field>
+    <description>LSASS process memory access: $(win.eventdata.sourceImage) opened lsass.exe with access $(win.eventdata.grantedAccess)</description>
+    <mitre>
+      <id>T1003.001</id>
+    </mitre>
+    <group>credential_access,</group>
+  </rule>
+
+  <!-- 100102 : suppression des clichés instantanés (vssadmin delete shadows). Corpus : 100102-shadow-copy-deletion.json. 
+       FP : scripts de sauvegarde/maintenance (vssadmin delete shadows /for=C: /oldest) ; assumé : toute suppression est alertée. -->
+  <rule id="100102" level="14">
+    <if_sid>61603,92027,92032,92052</if_sid>
+    <field name="win.eventdata.originalFileName" type="pcre2">(?i)^VSSADMIN\.EXE$</field>
+    <field name="win.eventdata.commandLine" type="pcre2">(?i)\sdelete\s+shadows</field>
+    <description>Volume shadow copy deletion: $(win.eventdata.commandLine)</description>
+    <mitre>
+      <id>T1490</id>
+    </mitre>
+    <group>ransomware,</group>
+  </rule>
+
+  <!-- 100103 : journal d'événements Windows effacé. Enfant des règles natives 63103 (Security 1102) et 63104 (System 104), niv. 5.
+       Champs sous win.logFileCleared. Corpus : 100103-event-log-cleared-*.json. 
+       FP : effacement de journaux par un administrateur (maintenance, sysprep) ; 104 vaut pour n'importe quel journal. -->
+  <rule id="100103" level="13">
+    <if_sid>63103,63104</if_sid>
+    <description>Windows event log cleared by $(win.logFileCleared.subjectDomainName)\\$(win.logFileCleared.subjectUserName) (event $(win.system.eventID))</description>
+    <mitre>
+      <id>T1070.001</id>
+    </mitre>
+    <group>log_clearing,</group>
+  </rule>
+
+  <!-- 100104 : exclusion Defender ajoutée, ou protection Defender désactivée, par PowerShell.
+       Indépendante des règles natives 92007-92015 : elles sont masquées par 92027 quand le parent est powershell.exe (constaté),
+       et rien ne couvre Add-MpPreference -Exclusion*. Les remises en marche (Set-MpPreference ... 0) ne matchent pas.
+       Corpus : 100104-defender-exclusion-path.json, 100104-defender-protection-disabled.json. 
+       FP : administrateur ajoutant une exclusion antivirus (serveur SQL, outils de dev) ; les remises en marche (Set-MpPreference ... 0, Remove-MpPreference) ne matchent pas. -->
+  <rule id="100104" level="13">
+    <if_sid>61603,92007,92027,92032,92052</if_sid>
+    <field name="win.eventdata.originalFileName" type="pcre2">(?i)^PowerShell\.EXE$</field>
+    <field name="win.eventdata.commandLine" type="pcre2">(?i)(Add-MpPreference\s+[^;|]*?-Exclusion(Path|Extension|Process|IpAddress)\b|Set-MpPreference\s+[^;|]*?-Disable(RealtimeMonitoring|BehaviorMonitoring|ScriptScanning|IOAVProtection|IntrusionPreventionSystem|BlockAtFirstSeen)\s+(\$true|1)\b)</field>
+    <description>Defender exclusion or protection disabled by PowerShell: $(win.eventdata.commandLine)</description>
+    <mitre>
+      <id>T1562.001</id>
+    </mitre>
+    <group>defense_evasion,</group>
+  </rule>
+
+  <!-- 100105 : tâche planifiée créée (Security 4698). Enfant de la règle native 60228 (niv. 4).
+       Prérequis agent : sous-catégorie d'audit "Other Object Access Events" activée (auditpol). Corpus : 100105-scheduled-task-security-4698.json. 
+       FP : installeurs/mises à jour créant des tâches (Google Update, OneDrive, Office) ; pas d'exclusion sur \Microsoft\ (préfixe falsifiable). -->
+  <rule id="100105" level="10">
+    <if_sid>60228</if_sid>
+    <field name="win.eventdata.taskName" type="pcre2">.+</field>
+    <description>Scheduled task created for persistence: $(win.eventdata.taskName) by $(win.eventdata.subjectUserName)</description>
+    <mitre>
+      <id>T1053.005</id>
+    </mitre>
+    <group>persistence,</group>
+  </rule>
+
+  <!-- 100106 : valeur ajoutée sous une clé Run/RunOnce (Sysmon 13), quel que soit le processus écrivant.
+       92302 (niv. 6) ne couvre que reg.exe : cette règle en est aussi l'enfant. Corpus : 100106-registry-run-key.json. 
+       FP : installeurs écrivant des valeurs Run (OneDrive, Teams, Discord) ; le bruit dépend du filtre Sysmon SwiftOnSecurity. -->
+  <rule id="100106" level="10">
+    <if_sid>61615,92300,92302</if_sid>
+    <field name="win.eventdata.eventType" type="pcre2">^SetValue$</field>
+    <field name="win.eventdata.targetObject" type="pcre2">(?i)\\+CurrentVersion\\+Run(Once)?\\+</field>
+    <description>Registry Run key persistence: $(win.eventdata.image) set $(win.eventdata.targetObject) to $(win.eventdata.details)</description>
+    <mitre>
+      <id>T1547.001</id>
+    </mitre>
+    <group>persistence,</group>
+  </rule>
+
+  <!-- 100107 : exécution par proxy de binaire signé (mshta, rundll32, regsvr32) avec un motif d'abus connu.
+       regsvr32 /i: ... scrobj.dll et rundll32 pcwutl.dll,LaunchApplication : événements réels du corpus.
+       Autres motifs (url.dll FileProtocolHandler, javascript:/vbscript:, mshtml RunHTMLApplication, mshta + URL) : lus dans les tests ART
+       T1218.011 #1/#2/#15 et dans la détection Defender de T1218.005 ; NON validés sur un événement Sysmon réel (mshta bloqué par Defender). 
+       FP : rundll32 url.dll,FileProtocolHandler utilisé par certaines applications pour ouvrir des URL. -->
+  <rule id="100107" level="12">
+    <if_sid>61603,92027,92032,92052</if_sid>
+    <field name="win.eventdata.originalFileName" type="pcre2">(?i)^(MSHTA|RUNDLL32|REGSVR32)\.EXE$</field>
+    <field name="win.eventdata.commandLine" type="pcre2">(?i)(regsvr32(\.exe)?\s+.*?/i:.*?scrobj\.dll|rundll32(\.exe)?\s+(pcwutl\.dll,\s*LaunchApplication|url\.dll,\s*(OpenURL|FileProtocolHandler)|.*?(javascript|vbscript):|.*?mshtml,\s*RunHTMLApplication)|mshta(\.exe)?\s+(\S*?(javascript|vbscript):|https?://))</field>
+    <description>Signed binary proxy execution: $(win.eventdata.originalFileName) with $(win.eventdata.commandLine)</description>
+    <mitre>
+      <id>T1218</id>
+    </mitre>
+    <group>defense_evasion,</group>
+  </rule>
+
+  <!-- 100108 : compte local créé (Security 4720). Enfant de 60109 (niv. 8).
+       L'ajout à Administrators (4732, SID S-1-5-32-544) reste couvert par la règle native 60154 (niv. 12, tag T1484) : non dupliqué,
+       et une règle fille de niveau 10 le rétrograderait. Corpus : 100108-account-created-4720.json, 100108-privileged-account.json (4732). 
+       FP : support IT créant des comptes locaux, installeurs de services (SQL...). -->
+  <rule id="100108" level="10">
+    <if_sid>60109</if_sid>
+    <field name="win.system.eventID" type="pcre2">^4720$</field>
+    <description>Local account created: $(win.eventdata.targetUserName) by $(win.eventdata.subjectUserName)</description>
+    <mitre>
+      <id>T1136.001</id>
+      <id>T1098</id>
+    </mitre>
+    <group>persistence,account_manipulation,</group>
+  </rule>
+
+  <!-- 100109 : processus créé par WMI (parent WmiPrvSE.exe). Enfant de 92069 (niv. 0). Sysmon ne distingue pas WMI local et distant.
+       Exclut les comptes système (gestion légitime : agents de supervision, SCCM...). Corpus : 100109-wmi-process-creation.json. 
+       FP : agents de supervision/inventaire exécutés par WMI sous un compte de service non système ; Sysmon ne distingue pas WMI local et distant. -->
+  <rule id="100109" level="11">
+    <if_sid>61603,92069,92027,92032,92052</if_sid>
+    <field name="win.eventdata.parentImage" type="pcre2">(?i)\\+wbem\\+WmiPrvSE\.exe$</field>
+    <field name="win.eventdata.user" type="pcre2" negate="yes">(?i)^NT AUTHORITY\\+(SYSTEM|LOCAL SERVICE|NETWORK SERVICE)$</field>
+    <description>Process created via WMI: $(win.eventdata.image) started by WmiPrvSE.exe as $(win.eventdata.user)</description>
+    <mitre>
+      <id>T1047</id>
+    </mitre>
+    <group>lateral_movement,</group>
+  </rule>
+
+  <!-- ===== Verdict Microsoft Defender (canal Microsoft-Windows-Windows Defender/Operational) =====
+       Noms de champs RÉELS : avec une ESPACE (win.eventdata.action Name, threat Name, severity Name, path, ...), pas de camelCase.
+       Un même détection produit un 1116 (détection, action Not Applicable) puis un 1117 (action prise) ; leur "detection ID" est identique.
+       Corpus réel : detection/corpus/defender/. Natives : 62123 (1116, niv. 12), 62124 (1117, niv. 3), 62125 (1118, niv. 8), 62126 (1119, niv. 14). -->
+
+  <!-- 100111 : action Defender prise mais menace NON contenue. Règle "par défaut" : elle matche TOUT 1117 (enfant de 62124, niv. 3) ;
+       seuls les verdicts explicitement contenants sont affinés vers 100110 (niveau plus bas). Toute valeur imprévue (Allow, No action, User defined,
+       libellé inconnu) et même l'ABSENCE du champ restent donc à 13 : une négation de champ ne couvrirait pas le champ absent (testé).
+       Définie AVANT 100110 car celle-ci en est l'enfant.
+       FP : libellé inattendu d'une action pourtant contenante (à corriger dans 100110) ; menace volontairement autorisée par l'administrateur (Allow). -->
+  <rule id="100111" level="13">
+    <if_sid>62124</if_sid>
+    <description>Defender threat NOT contained - action "$(win.eventdata.action Name)": $(win.eventdata.threat Name) [$(win.eventdata.severity Name)] $(win.eventdata.path)</description>
+    <group>defender_verdict,defender_not_contained,</group>
+  </rule>
+
+  <!-- 100110 : action Defender prise ET menace contenue. Affinement de 100111 (le niveau baisse à 8 : menace contenue).
+       Valeurs : Remove (observé, action ID 3) et Quarantine (observé sur EICAR, action ID 2) ; Clean et Block d'après la documentation Microsoft, libellés non observés.
+       FP : scans planifiés qui détectent de vrais fichiers, fichiers de test EICAR, et nos propres atomiques bloqués (1116+1117 à chaque essai). -->
+  <rule id="100110" level="8">
+    <if_sid>100111</if_sid>
+    <field name="win.eventdata.action Name" type="pcre2">(?i)^(Remove|Quarantine|Clean|Block)$</field>
+    <description>Defender action taken - threat contained ($(win.eventdata.action Name)): $(win.eventdata.threat Name) [$(win.eventdata.severity Name)] $(win.eventdata.path)</description>
+    <group>defender_verdict,defender_contained,</group>
+  </rule>
+
+  <!-- 100112 : échec (non critique) de l'action Defender sur une menace (1118). Enfant de 62125 (niv. 8). NON validé sur un événement 1118 réel
+       (non provocable simplement) : champs supposés identiques à ceux du 1117 réel.
+       FP : échec transitoire (fichier verrouillé) suivi d'un nouvel essai réussi. -->
+  <rule id="100112" level="12">
+    <if_sid>62125</if_sid>
+    <description>Defender action FAILED - threat not remediated: $(win.eventdata.threat Name) [$(win.eventdata.severity Name)] $(win.eventdata.path) ($(win.eventdata.error Description))</description>
+    <group>defender_verdict,defender_not_contained,</group>
+  </rule>
+
+  <!-- 1119 (échec critique) : PAS de règle. La native 62126 est déjà au niveau 14 ; une fille serait un doublon. -->
+
+  <!-- 100113 : règle de réduction de surface d'attaque (ASR) déclenchée en mode BLOCAGE (1121). Aucune native ; règle INDÉPENDANTE écrite sur le
+       seul eventID (documentation Microsoft : "Event when an attack surface reduction rule fires in block mode") : les noms de champs de 1121 ne sont pas observés.
+       NON TESTÉE sur événement réel. Attachée aux parents Defender 60005/62100/62101/62102 pour ne pas être masquée par la classification par sévérité.
+       FP : ASR très bavard sur certaines règles (ex. LSASS : de nombreux processus ouvrent lsass sans effet réel) ; la menace est bloquée. -->
+  <rule id="100113" level="8">
+    <if_sid>60005,62100,62101,62102</if_sid>
+    <field name="win.system.eventID" type="pcre2">^1121$</field>
+    <description>Defender attack surface reduction rule blocked an action (event 1121)</description>
+    <group>defender_verdict,defender_asr,</group>
+  </rule>
+
+  <!-- 100114 : Tamper Protection a BLOQUÉ une modification des paramètres Defender (5013) = tentative de désactivation/altération de l'antivirus.
+       Aucune native pour ce canal ; règle INDÉPENDANTE sur l'eventID seul (documentation Microsoft) ; champs non observés. NON TESTÉE sur événement réel.
+       Même attache que 100113. MITRE T1562.001 (existe dans la base de Wazuh 4.14.7).
+       FP : modification légitime d'un administrateur bloquée par la Tamper Protection (à faire via la console de gestion). -->
+  <rule id="100114" level="12">
+    <if_sid>60005,62100,62101,62102</if_sid>
+    <field name="win.system.eventID" type="pcre2">^5013$</field>
+    <description>Defender Tamper Protection blocked a change to Defender settings (event 5013)</description>
+    <mitre>
+      <id>T1562.001</id>
+    </mitre>
+    <group>defender_verdict,defense_evasion,</group>
+  </rule>
+
+</group>

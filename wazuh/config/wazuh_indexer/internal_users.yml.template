@@ -1,0 +1,20 @@
+---
+# Adapté de wazuh-docker single-node. Seuls admin et kibanaserver sont conservés :
+# les comptes de démonstration (kibanaro, logstash, readall, snapshotrestore) ont des mots de passe publics.
+# Rendu par scripts/gen-secrets.sh vers internal_users.yml (gitignoré).
+
+_meta:
+  type: "internalusers"
+  config_version: 2
+
+admin:
+  hash: "__ADMIN_HASH__"
+  reserved: true
+  backend_roles:
+  - "admin"
+  description: "Admin de l'indexer"
+
+kibanaserver:
+  hash: "__KIBANASERVER_HASH__"
+  reserved: true
+  description: "Utilisateur interne du dashboard"

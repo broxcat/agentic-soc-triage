@@ -1,0 +1,43 @@
+# === Secrets et paramètres locaux : JAMAIS commités ===
+# .env réel et tout fichier *.env réel (dont shuffle/config/shuffle.env) ; seuls les *.env.example (valeurs CHANGE_ME) sont versionnés.
+.env
+*.env
+!*.env.example
+
+# Certificats, clés et autorités de certification générés (scripts/gen-certs.sh)
+certs/
+*.key
+*.pem
+*.crt
+*.p12
+*.pfx
+*.jks
+
+# Dépôts upstream clonés par scripts/bootstrap.sh (lecture seule)
+*/upstream/
+*/upstream-orborus/
+
+# Fichiers de configuration rendus avec des secrets (générés depuis les *.template par scripts/gen-secrets.sh)
+wazuh/config/wazuh_indexer/internal_users.yml
+wazuh/config/wazuh_dashboard/wazuh.yml
+thehive/config/index.conf
+thehive/config/secret.conf
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+.pytest_cache/
+
+# Paramètres locaux de l'assistant de développement (permissions propres à la machine)
+.claude/settings.local.json
+
+# Résultats du banc d'essai du triage : contiennent des extraits d'alertes réelles (comptes, SID, noms de machines) ; non versionnés
+triage-agent/bench/results/
+triage-agent/bench/*.jsonl
+
+# Journaux et fichiers temporaires
+*.log
+nohup.out
+*.swp
+.DS_Store

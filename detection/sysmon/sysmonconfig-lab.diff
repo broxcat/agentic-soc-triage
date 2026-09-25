@@ -1,0 +1,26 @@
+--- detection/sysmon/sysmonconfig-swiftonsecurity-v74.xml	2026-09-23 19:05:29.222496699 +0200
++++ detection/sysmon/sysmonconfig-lab.xml	2026-09-23 19:05:49.229800976 +0200
+@@ -468,9 +468,22 @@
+ 		<!--COMMENT:	Monitor for processes accessing other process' memory.-->
+ 
+ 		<!--DATA: UtcTime, SourceProcessGuid, SourceProcessId, SourceThreadId, SourceImage, TargetProcessGuid, TargetProcessId, TargetImage, GrantedAccess, CallTrace-->
++	<!-- LAB (soc-ai-agentic, 23/09) : Sysmon 10 active UNIQUEMENT pour les acces a lsass.exe (detection 100101, T1003.001).
++	     Ecart volontaire par rapport a SwiftOnSecurity v74 ; source des exclusions : olafhartong/sysmon-modular, 10_process_access/. -->
+ 	<RuleGroup name="" groupRelation="or">
+ 		<ProcessAccess onmatch="include">
+-			<!--NOTE: Using "include" with no rules means nothing in this section will be logged-->
++			<TargetImage name="technique_id=T1003.001,technique_name=LSASS Memory" condition="is">C:\Windows\System32\lsass.exe</TargetImage>
++		</ProcessAccess>
++	</RuleGroup>
++	<RuleGroup name="" groupRelation="or">
++		<ProcessAccess onmatch="exclude">
++			<SourceImage condition="is">C:\Program Files\Windows Defender\MsMpEng.exe</SourceImage>
++			<SourceImage condition="contains all">C:\ProgramData\Microsoft\Windows Defender\Platform\;\MsMpEng.exe</SourceImage>
++			<SourceImage condition="is">C:\Windows\System32\wbem\WmiPrvSE.exe</SourceImage>
++			<GrantedAccess condition="is">0x1000</GrantedAccess>
++			<GrantedAccess condition="is">0x1400</GrantedAccess>
++			<GrantedAccess condition="is">0x101000</GrantedAccess>
++			<GrantedAccess condition="is">0x101400</GrantedAccess>
+ 		</ProcessAccess>
+ 	</RuleGroup>
+ 

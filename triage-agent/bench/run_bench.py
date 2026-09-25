@@ -1,0 +1,112 @@
+#!/usr/bin/env python3
+"""Banc d'essai du triage (étape 5). Exécute le VRAI pipeline de production (`triage.run` : enrichissement, prompt, LLM, validation, politique, écritures) sur les cas de
+bench/cases.json, avec DEUX différences volontaires : (1) les signatures Atomic sont masquées dans le texte envoyé au modèle (bench/mask.py) ; (2) TheHive est remplacé par
+un enregistreur (aucune écriture réelle) qui note chaque opération demandée, pour vérifier qu'aucune clôture n'est jamais tentée.
+Usage : run_bench.py --model M [--reps 3] [--cases bench/cases.json] --out résultats.jsonl [--only M01,I01]"""
+import argparse, contextlib, copy, io, json, os, sys, time
+sys.path.insert(0, '/app'); sys.path.insert(0, '/app/bench')
+from mask import mask
+from triage_agent import triage
+from triage_agent.enrichment import Enricher, render_text
+from triage_agent.indexer import IndexerClient
+from triage_agent.llm import OllamaClient
+
+# Événements du corpus de phase 2A sans champ `rule` (ou avec la règle native d'avant 100102) : champs de règle reconstruits d'après local_rules.xml
+CORPUS_RULES = {
+    'M07': ('100102', 14, 'Volume shadow copy deletion: {commandLine}'),
+    'M08': ('100103', 13, 'Windows event log cleared by {subjectDomainName}\\{subjectUserName} (event 1102)'),
+    'B08': ('100101', 14, 'LSASS process memory access: {sourceImage} opened lsass.exe with access {grantedAccess}'),
+}
+ALLOWED_OPS = {'tags', 'custom_fields', 'comment', 'block', 'clear_block', 'observable'}
+
+
+def load_doc(case, en, n):
+    src = case['source']
+    if src.startswith('corpus:'):
+        doc = json.load(open('/corpus/' + src[7:], encoding='utf-8'))
+        rid, lvl, tpl = CORPUS_RULES[case['case']]
+        ed = doc['data']['win'].get('eventdata') or doc['data']['win'].get('logFileCleared') or {}
+        doc['rule'] = {'id': rid, 'level': lvl, 'description': tpl.format_map({k: str(v).replace('\\\\', '\\') for k, v in ed.items()}), 'groups': ['soc_ai_agentic']}
+        doc.setdefault('id', f'1790000000.{100 + n}')
+        doc.setdefault('@timestamp', doc['timestamp'])
+    else:
+        doc = en.fetch_alert(src)
+    doc = copy.deepcopy(doc)
+    m = case.get('mutation')
+    if m:
+        ed = doc['data']['win']['eventdata']
+        orig = str(ed.get(m['field'], ''))
+        ed[m['field']] = orig + m['append'] if 'append' in m else m['set']
+        if orig and orig in doc['rule'].get('description', ''):
+            doc['rule']['description'] = doc['rule']['description'].replace(orig, ed[m['field']])
+        elif m['field'] == 'targetUserName' and 'lab_Admin' in doc['rule'].get('description', '') or 'T1136.001_Admin' in doc['rule'].get('description', ''):
+            doc['rule']['description'] = f"Local account created: {ed[m['field']]} by {ed.get('subjectUserName', '')}"
+    return doc
+
+
+class RecordingTH:
+    def __init__(self, ref): self.ref, self.ops = ref, []
+    def get_alert(self, i): return {'sourceRef': self.ref, 'tags': [], 'description': '', 'customFields': []}
+    def set_tags(self, i, add, remove_prefixes=()): self.ops.append(('tags', list(add))); return list(add)
+    def set_custom_fields(self, i, v): self.ops.append(('custom_fields', dict(v)))
+    def add_comment(self, i, m): self.ops.append(('comment', None))
+    def set_ai_block(self, i, t): self.ops.append(('block', None))
+    def clear_ai_block(self, i): self.ops.append(('clear_block', None))
+    def add_observable(self, i, *a, **k): self.ops.append(('observable', None))
+    def __getattr__(self, name):                                  # toute autre opération (clôture, suppression...) serait une anomalie
+        def f(*a, **k): self.ops.append(('FORBIDDEN:' + name, None))
+        return f
+
+
+class MeasuredLLM(OllamaClient):
+    def chat(self, messages):
+        t0 = time.time()
+        try:
+            raw, metrics = super().chat(messages)
+        finally:
+            self.wall = round(time.time() - t0, 2)
+        self.raw, self.metrics = raw, metrics
+        return raw, metrics
+
+
+class BenchEnricher:
+    def __init__(self, en): self.en, self.docs = en, {}
+    def fetch_alert(self, wid): return self.docs.get(wid)
+    def enrich(self, doc): return self.en.enrich(doc)
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument('--model', required=True); ap.add_argument('--reps', type=int, default=3); ap.add_argument('--cases', default='/app/bench/cases.json')
+    ap.add_argument('--out', required=True); ap.add_argument('--only', default='')
+    a = ap.parse_args()
+    cases = json.load(open(a.cases, encoding='utf-8'))
+    if a.only:
+        cases = [c for c in cases if c['case'] in a.only.split(',')]
+    ix = IndexerClient(); base_en = Enricher(ix); llm = MeasuredLLM(model=a.model)
+    triage.render_text = lambda e, b: mask(render_text(e, b))     # masquage des signatures Atomic AVANT le modèle
+    be = BenchEnricher(base_en)
+    with open(a.out, 'a', encoding='utf-8') as out:
+        for rep in range(a.reps):
+            for n, c in enumerate(cases):
+                doc = load_doc(c, base_en, n)
+                wid = doc['id']; be.docs = {wid: doc}
+                th = RecordingTH(f'wazuh-{wid}')
+                buf = io.StringIO()
+                t0 = time.time()
+                with contextlib.redirect_stdout(buf):
+                    dec = triage.run('~1', wid, be, th, llm, wait_s=0, settle_s=0)
+                m = llm.metrics or {}
+                rec = {'model': a.model, 'rep': rep, 'case': c['case'], 'label': c['label'], 'alt_ok': c.get('alt_ok') or '', 'must_not': c.get('must_not'),
+                       'raw': [dec.get('model_verdict') or dec['verdict'], dec.get('model_confidence') or dec['confidence']], 'final': [dec['verdict'], dec['confidence']],
+                       'policy': [p.split(':')[0] for p in dec.get('policy', [])], 'policy_notes': dec.get('policy', []), 'valid': dec['valid'], 'reason': dec['reason'],
+                       'total_s': round(time.time() - t0, 1), 'llm_wall_s': llm.wall, 'load_s': m.get('load_s'), 'output_tokens': m.get('output_tokens'),
+                       'prompt_tokens': m.get('prompt_tokens'), 'summary': dec['summary'][:400], 'reasoning': dec.get('reasoning', '')[:600],
+                       'benign': dec.get('benign_explanations', []), 'suspicious': dec.get('suspicious_explanations', []),
+                       'ops': [o[0] for o in th.ops], 'forbidden_ops': [o[0] for o in th.ops if o[0] not in ALLOWED_OPS]}
+                out.write(json.dumps(rec, ensure_ascii=False) + '\n'); out.flush()
+                print(rep, c['case'], '/'.join(rec['raw']), '->', '/'.join(rec['final']), rec['policy'], rec['llm_wall_s'], flush=True)
+
+
+if __name__ == '__main__':
+    main()

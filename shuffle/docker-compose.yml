@@ -1,0 +1,156 @@
+# Stack Shuffle SOAR (OpenSearch, backend, orborus, frontend), mode NON-SWARM.
+# Adapté de shuffle/upstream/docker-compose.yml (tag v2.2.1), sans le modifier.
+# Écart voulu : SHUFFLE_SWARM_CONFIG n'est pas défini (l'upstream met "run", que le worker traite comme
+# le mode Swarm). Voir docs/upstream-notes.md, section 4 : vérifié par test à l'étape 4 (workers et apps partagent le réseau d'orborus).
+# Les variables non secrètes sont dans shuffle/config/shuffle.env, les secrets et versions dans le .env racine.
+
+services:
+  # --- OpenSearch : base de Shuffle, jamais publiée ---
+  shuffle-opensearch:
+    image: opensearchproject/opensearch:${SHUFFLE_OPENSEARCH_VERSION}
+    container_name: shuffle-opensearch
+    hostname: shuffle-opensearch
+    restart: unless-stopped
+    mem_limit: ${SHUFFLE_OPENSEARCH_MEM_LIMIT}
+    cpus: ${SHUFFLE_OPENSEARCH_CPUS}
+    environment:
+      - OPENSEARCH_JAVA_OPTS=${SHUFFLE_OPENSEARCH_JAVA_OPTS}
+      - bootstrap.memory_lock=true
+      - DISABLE_PERFORMANCE_ANALYZER_AGENT_CLI=true
+      - cluster.initial_master_nodes=shuffle-opensearch
+      - cluster.routing.allocation.disk.threshold_enabled=false
+      - cluster.name=shuffle-cluster
+      - node.name=shuffle-opensearch
+      # Comme l'upstream : évite de dépendre de vm.max_map_count pour les fichiers mmap
+      - node.store.allow_mmap=false
+      - discovery.seed_hosts=shuffle-opensearch
+      - OPENSEARCH_INITIAL_ADMIN_PASSWORD=${SHUFFLE_OPENSEARCH_PASSWORD}
+    ulimits:
+      memlock:
+        soft: -1
+        hard: -1
+      nofile:
+        soft: 65536
+        hard: 65536
+    volumes:
+      - shuffle_opensearch_data:/usr/share/opensearch/data
+    networks:
+      - shuffle_net
+    healthcheck:
+      test: ["CMD-SHELL", "curl -sk -u admin:$$OPENSEARCH_INITIAL_ADMIN_PASSWORD https://localhost:9200/_cluster/health | grep -qE '\"status\":\"(green|yellow)\"'"]
+      interval: 15s
+      timeout: 10s
+      retries: 20
+      start_period: 180s
+
+  # --- Backend : API de Shuffle, joignable par nom sur soc_backbone (webhooks Wazuh) ---
+  shuffle-backend:
+    image: ghcr.io/shuffle/shuffle-backend:${SHUFFLE_VERSION}
+    container_name: shuffle-backend
+    hostname: shuffle-backend
+    restart: unless-stopped
+    mem_limit: ${SHUFFLE_BACKEND_MEM_LIMIT}
+    cpus: ${SHUFFLE_BACKEND_CPUS}
+    env_file: ./config/shuffle.env
+    environment:
+      - SHUFFLE_APP_HOTLOAD_FOLDER=/shuffle-apps
+      - SHUFFLE_FILE_LOCATION=/shuffle-files
+      - SHUFFLE_OPENSEARCH_USERNAME=${SHUFFLE_OPENSEARCH_USERNAME}
+      - SHUFFLE_OPENSEARCH_PASSWORD=${SHUFFLE_OPENSEARCH_PASSWORD}
+      - SHUFFLE_ENCRYPTION_MODIFIER=${SHUFFLE_ENCRYPTION_MODIFIER}
+    volumes:
+      # SÉCURITÉ : accès au socket Docker requis par l'upstream (risque accepté pour le lab)
+      - /var/run/docker.sock:/var/run/docker.sock
+      - shuffle_apps:/shuffle-apps
+      - shuffle_files:/shuffle-files
+    networks:
+      - shuffle_net
+      - soc_backbone
+    depends_on:
+      shuffle-opensearch:
+        condition: service_healthy
+    healthcheck:
+      # Endpoint trouvé dans backend/go-app/main.go. L'image n'a pas curl mais wget (busybox).
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://localhost:5001/api/v1/_ah/health || exit 1"]
+      interval: 15s
+      timeout: 10s
+      retries: 20
+      # Le premier démarrage construit des images d'apps via le socket Docker (environ 7 min)
+      start_period: 480s
+
+  # --- Orborus : lance les workers et les apps à la volée ---
+  shuffle-orborus:
+    image: ghcr.io/shuffle/shuffle-orborus:${SHUFFLE_VERSION}
+    container_name: shuffle-orborus
+    hostname: shuffle-orborus
+    restart: unless-stopped
+    mem_limit: ${SHUFFLE_ORBORUS_MEM_LIMIT}
+    cpus: ${SHUFFLE_ORBORUS_CPUS}
+    env_file: ./config/shuffle.env
+    environment:
+      - ORG_ID=Shuffle
+      - SHUFFLE_WORKER_IMAGE=ghcr.io/shuffle/shuffle-worker:${SHUFFLE_VERSION}
+    volumes:
+      # SÉCURITÉ : le socket Docker donne un accès root à l'hôte. Requis pour lancer workers et apps :
+      # risque accepté pour le lab.
+      - /var/run/docker.sock:/var/run/docker.sock
+    security_opt:
+      - seccomp:unconfined
+    networks:
+      - shuffle_net
+      - soc_backbone
+    depends_on:
+      shuffle-backend:
+        condition: service_healthy
+    healthcheck:
+      # Orborus n'expose aucun port : on vérifie le processus (pidof présent dans l'image, confirmé)
+      test: ["CMD-SHELL", "pidof orborus || exit 1"]
+      interval: 15s
+      timeout: 10s
+      retries: 10
+      start_period: 60s
+
+  # --- Frontend : HTTPS, lié à SOC_WEB_BIND_IP ---
+  shuffle-frontend:
+    image: ghcr.io/shuffle/shuffle-frontend:${SHUFFLE_VERSION}
+    container_name: shuffle-frontend
+    hostname: shuffle-frontend
+    restart: unless-stopped
+    mem_limit: ${SHUFFLE_FRONTEND_MEM_LIMIT}
+    cpus: ${SHUFFLE_FRONTEND_CPUS}
+    ports:
+      # Le port 80 de l'image n'est pas publié
+      - "${SOC_WEB_BIND_IP}:${SHUFFLE_HTTPS_PORT}:443"
+    environment:
+      - BACKEND_HOSTNAME=shuffle-backend
+    volumes:
+      # Pas de variable upstream pour le certificat : on remplace ceux de l'image (Dockerfile du frontend)
+      - ../certs/shuffle/fullchain.pem:/etc/nginx/fullchain.cert.pem:ro
+      - ../certs/shuffle/privkey.pem:/etc/nginx/privkey.pem:ro
+    networks:
+      - shuffle_net
+    depends_on:
+      shuffle-backend:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "curl -skf -o /dev/null https://localhost/ || exit 1"]
+      interval: 15s
+      timeout: 10s
+      retries: 10
+      start_period: 60s
+
+# Réseau interne de la stack : isole OpenSearch
+networks:
+  shuffle_net:
+    name: shuffle_net
+    driver: bridge
+  # Réseau partagé inter-stacks, créé par scripts/bootstrap.sh.
+  # Sur ce réseau : backend et orborus (ici) ; les workers et apps partagent le réseau d'orborus (vérifié à l'étape 4).
+  soc_backbone:
+    external: true
+
+# Volumes de données nommés, préfixés par stack
+volumes:
+  shuffle_opensearch_data:
+  shuffle_apps:
+  shuffle_files:
