@@ -57,7 +57,7 @@ Points de conception du service de triage (`triage-agent/`) :
 | TheHive (+ Cassandra, Elasticsearch, nginx) | 5.7.6 (Cassandra 4.1.12, Elasticsearch 8.19.21, nginx 1.31.5) |
 | Shuffle (+ OpenSearch) | 2.2.1 (OpenSearch 3.2.0) |
 | Ollama (sur l'hôte, AMD ROCm) | 0.34.1 |
-| LLM | `qwen3-coder:30b` (GPU 24 Go, `num_ctx` 32768) ; comparaison avec `devstral:24b` en cours |
+| LLM | `qwen3-coder:30b` (GPU 24 Go, `num_ctx` 32768) ; comparé à `devstral:24b`, `qwen3:30b-thinking`, `mistral-small3.2:24b`, `qwen3:8b` ; bascule du modèle et de la langue par `LLM_MODEL` / `LLM_OUTPUT_LANG` dans `.env` |
 | Service de triage | Python 3.12 (bibliothèque standard seule), image `python:3.12.14-slim-bookworm` |
 | Configuration Sysmon | SwiftOnSecurity v74 (+ ajouts du lab, voir `detection/sysmon/`) |
 | Docker / Compose | 29.x / v5.5 |
@@ -126,8 +126,8 @@ créer un profil avec `manageComment` pour `svc-llm` afin que le résumé soit �
 
 - Preuve de concept sur un seul lab ; aucune donnée de production, aucun test multi-tenant ni de montée en charge ; TheHive tourne sous licence d'essai.
 - Le LLM local est **instable sur les cas limites** (une même alerte peut changer de verdict d'une exécution à l'autre) et **sur-confiant** : les garde-fous
-  déterministes en code compensent. Sans eux, la sortie brute du modèle ne doit pas être crue. L'évaluation (jeu étiqueté, cas d'injection de prompt, comparaison de
-  modèles) est en cours de finalisation ; voir `docs/upstream-notes.md`.
+  déterministes en code compensent. Sans eux, la sortie brute du modèle ne doit pas être crue. Évaluation sur 26 cas étiquetés (dont injection de prompt) et comparaison de 5 modèles locaux : voir `docs/benchmark-2026-09-25.md`
+  (en bref : hors `qwen3-coder:30b`, aucun modèle testé ne dépasse nettement l'étalon « toujours escalader » ; les petits modèles refusent de trancher).
 - Lacunes connues : pas d'accès LSASS réellement malveillant ni de détection Defender non contenue dans le jeu d'évaluation.
 - L'agent est un **assistant de triage** : chaque verdict est une proposition à valider par un analyste.
 

@@ -302,6 +302,34 @@ class EnvironmentContextTests(unittest.TestCase):
         self.assertIn('wazuh_alert_id=1790268329.327', line); self.assertIn('win_event_id=6003', line); self.assertNotIn(' id=', line)
 
 
+class ConfigurableModelTests(unittest.TestCase):
+    def test_language_only_changes_wording_instruction(self):
+        from triage_agent.prompt import system_prompt, SYSTEM_PROMPT, build_messages
+        self.assertEqual(system_prompt('en'), SYSTEM_PROMPT)
+        fr = system_prompt('fr')
+        self.assertTrue(fr.startswith(SYSTEM_PROMPT)); self.assertIn('OUTPUT LANGUAGE: French', fr); self.assertIn('the JSON keys', fr)
+        self.assertEqual(system_prompt('fr'), system_prompt('FR'))                        # constant : jamais de contenu d'alerte
+        with self.assertRaises(ValueError): system_prompt('de')
+        m, _ = build_messages('ALERT: ZZINJECTIONMARKER', lang='fr')
+        self.assertNotIn('ZZINJECTIONMARKER', m[0]['content'])
+        os.environ['LLM_OUTPUT_LANG'] = 'fr'
+        try: self.assertIn('French', build_messages('x')[0][0]['content'])
+        finally: os.environ.pop('LLM_OUTPUT_LANG')
+
+    def test_llm_client_reads_everything_from_environment(self):
+        from triage_agent.llm import OllamaClient
+        env = {'OLLAMA_BASE_URL': 'http://h:1', 'LLM_MODEL': 'm:1b', 'LLM_CONTEXT_LENGTH': '8192', 'LLM_THINK': 'false', 'LLM_NUM_PREDICT': '4000'}
+        old = {k: os.environ.get(k) for k in env}; os.environ.update(env)
+        try:
+            c = OllamaClient()
+            self.assertEqual((c.model, c.num_ctx, c.think, c.num_predict), ('m:1b', 8192, 'false', 4000))
+            os.environ['LLM_THINK'] = 'maybe'
+            with self.assertRaises(ValueError): OllamaClient()
+        finally:
+            for k, v in old.items():
+                os.environ.pop(k, None) if v is None else os.environ.__setitem__(k, v)
+
+
 class RaceTests(unittest.TestCase):
     def test_alert_appearing_late_is_found(self):
         class Late:

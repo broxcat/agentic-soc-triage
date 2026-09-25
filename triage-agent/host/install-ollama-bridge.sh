@@ -22,16 +22,20 @@ SUB="$(docker network inspect soc_backbone -f '{{range .IPAM.Config}}{{.Subnet}}
 socket_unit() { cat <<U
 [Unit]
 Description=Ollama bridge socket ($GW:11434, reserve au reseau soc_backbone)
-After=network.target docker.service
+# Correctif du 25/09 (constaté au redémarrage réel : « sockets.target: Found ordering cycle on ollama-bridge.socket/start » -> le socket n'était PAS démarré,
+# donc l'agent de triage n'atteignait plus Ollama). Cause : docker.service est ordonné APRÈS sockets.target ; un socket placé dans sockets.target ET ordonné
+# après docker.service (ou après le service de pare-feu, lui-même après docker) forme un cycle. Donc : hors sockets.target (DefaultDependencies=no,
+# WantedBy=multi-user.target), ordonné après docker et après la règle de pare-feu.
+DefaultDependencies=no
+After=network.target docker.service ollama-bridge-fw.service
 Wants=ollama-bridge-fw.service
-After=ollama-bridge-fw.service
 
 [Socket]
 ListenStream=$GW:11434
 FreeBind=yes
 
 [Install]
-WantedBy=sockets.target
+WantedBy=multi-user.target
 U
 }
 service_unit() { cat <<U

@@ -91,7 +91,8 @@ def main():
         raise SystemExit('TRIAGE_AGENT_TOKEN absent ou trop court (< 32 caractères) : refus de démarrer')
     threading.Thread(target=worker, daemon=True).start()
     port = int(os.environ.get('TRIAGE_PORT', '8080'))
-    audit.event('service_start', port=port, mode='llm', model=os.environ.get('LLM_MODEL'))
+    audit.event('service_start', port=port, mode='llm', model=os.environ.get('LLM_MODEL'), num_ctx=os.environ.get('LLM_CONTEXT_LENGTH'),
+                lang=os.environ.get('LLM_OUTPUT_LANG', 'en'), think=os.environ.get('LLM_THINK', 'auto'), num_predict=os.environ.get('LLM_NUM_PREDICT', '2500'))
     ThreadingHTTPServer(('0.0.0.0', port), Handler).serve_forever()
 
 

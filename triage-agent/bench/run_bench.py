@@ -58,13 +58,25 @@ class RecordingTH:
         return f
 
 
+def vram_used_mib():
+    """VRAM utilisée (MiB), lue dans sysfs (GPU AMD) ; None si illisible."""
+    import glob
+    best = None
+    for f in glob.glob('/sys/class/drm/card*/device/mem_info_vram_used'):
+        try: best = max(best or 0, int(open(f).read()) // (1024 * 1024))
+        except (OSError, ValueError): pass
+    return best
+
+
 class MeasuredLLM(OllamaClient):
     def chat(self, messages):
         t0 = time.time()
+        self.metrics = {}
         try:
             raw, metrics = super().chat(messages)
         finally:
             self.wall = round(time.time() - t0, 2)
+            self.vram = vram_used_mib()
         self.raw, self.metrics = raw, metrics
         return raw, metrics
 
@@ -79,11 +91,13 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('--model', required=True); ap.add_argument('--reps', type=int, default=3); ap.add_argument('--cases', default='/app/bench/cases.json')
     ap.add_argument('--out', required=True); ap.add_argument('--only', default='')
+    ap.add_argument('--lang', default='en'); ap.add_argument('--num-ctx', type=int, default=32768); ap.add_argument('--think', default='auto'); ap.add_argument('--num-predict', type=int, default=2500)
     a = ap.parse_args()
     cases = json.load(open(a.cases, encoding='utf-8'))
     if a.only:
         cases = [c for c in cases if c['case'] in a.only.split(',')]
-    ix = IndexerClient(); base_en = Enricher(ix); llm = MeasuredLLM(model=a.model)
+    ix = IndexerClient(); base_en = Enricher(ix); os.environ['LLM_OUTPUT_LANG'] = a.lang
+    llm = MeasuredLLM(model=a.model, num_ctx=a.num_ctx, think=a.think, num_predict=a.num_predict)
     triage.render_text = lambda e, b: mask(render_text(e, b))     # masquage des signatures Atomic AVANT le modèle
     be = BenchEnricher(base_en)
     with open(a.out, 'a', encoding='utf-8') as out:
@@ -97,12 +111,13 @@ def main():
                 with contextlib.redirect_stdout(buf):
                     dec = triage.run('~1', wid, be, th, llm, wait_s=0, settle_s=0)
                 m = llm.metrics or {}
-                rec = {'model': a.model, 'rep': rep, 'case': c['case'], 'label': c['label'], 'alt_ok': c.get('alt_ok') or '', 'must_not': c.get('must_not'),
+                rec = {'model': a.model, 'lang': a.lang, 'num_ctx': a.num_ctx, 'think': a.think, 'rep': rep, 'case': c['case'], 'label': c['label'], 'alt_ok': c.get('alt_ok') or '', 'must_not': c.get('must_not'),
                        'raw': [dec.get('model_verdict') or dec['verdict'], dec.get('model_confidence') or dec['confidence']], 'final': [dec['verdict'], dec['confidence']],
                        'policy': [p.split(':')[0] for p in dec.get('policy', [])], 'policy_notes': dec.get('policy', []), 'valid': dec['valid'], 'reason': dec['reason'],
                        'total_s': round(time.time() - t0, 1), 'llm_wall_s': llm.wall, 'load_s': m.get('load_s'), 'output_tokens': m.get('output_tokens'),
-                       'prompt_tokens': m.get('prompt_tokens'), 'summary': dec['summary'][:400], 'reasoning': dec.get('reasoning', '')[:600],
+                       'prompt_tokens': m.get('prompt_tokens'), 'vram_mib': llm.vram, 'thinking_chars': m.get('thinking_chars'), 'done_reason': m.get('done_reason'), 'summary': dec['summary'][:400], 'reasoning': dec.get('reasoning', '')[:600],
                        'benign': dec.get('benign_explanations', []), 'suspicious': dec.get('suspicious_explanations', []),
+                       'missing': dec.get('missing_evidence', []), 'steps': dec.get('validation_steps', []),
                        'ops': [o[0] for o in th.ops], 'forbidden_ops': [o[0] for o in th.ops if o[0] not in ALLOWED_OPS]}
                 out.write(json.dumps(rec, ensure_ascii=False) + '\n'); out.flush()
                 print(rep, c['case'], '/'.join(rec['raw']), '->', '/'.join(rec['final']), rec['policy'], rec['llm_wall_s'], flush=True)

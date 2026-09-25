@@ -25,6 +25,9 @@ services:
       - OLLAMA_BASE_URL=${OLLAMA_BASE_URL}
       - LLM_MODEL=${LLM_MODEL}
       - LLM_CONTEXT_LENGTH=${LLM_CONTEXT_LENGTH}
+      - LLM_OUTPUT_LANG=${LLM_OUTPUT_LANG:-en}
+      - LLM_THINK=${LLM_THINK:-auto}
+      - LLM_NUM_PREDICT=${LLM_NUM_PREDICT:-2500}
       - AUDIT_LOG_FILE=/var/log/triage/audit.jsonl
     volumes:
       - ../certs/wazuh/root-ca.pem:/certs/root-ca.pem:ro

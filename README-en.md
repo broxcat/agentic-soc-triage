@@ -55,7 +55,7 @@ Design points of the triage service (`triage-agent/`):
 | TheHive (+ Cassandra, Elasticsearch, nginx) | 5.7.6 (Cassandra 4.1.12, Elasticsearch 8.19.21, nginx 1.31.5) |
 | Shuffle (+ OpenSearch) | 2.2.1 (OpenSearch 3.2.0) |
 | Ollama (on the host, AMD ROCm) | 0.34.1 |
-| LLM | `qwen3-coder:30b` (24 GB GPU, `num_ctx` 32768); comparison with `devstral:24b` in progress |
+| LLM | `qwen3-coder:30b` (24 GB GPU, `num_ctx` 32768); compared with `devstral:24b`, `qwen3:30b-thinking`, `mistral-small3.2:24b`, `qwen3:8b`; switch model/language with `LLM_MODEL` / `LLM_OUTPUT_LANG` in `.env` |
 | Triage service | Python 3.12 (standard library only), image `python:3.12.14-slim-bookworm` |
 | Sysmon configuration | SwiftOnSecurity v74 (+ lab additions, see `detection/sysmon/`) |
 | Docker / Compose | 29.x / v5.5 |
@@ -124,8 +124,8 @@ create a profile with `manageComment` for `svc-llm` so that the summary is writt
 
 - Proof of concept on one lab; no production data, no multi-tenant or scale testing; TheHive runs on a trial licence.
 - The local LLM is **unstable on borderline cases** (the same alert can change verdict between runs) and **over-confident**: deterministic guard-rails in code compensate.
-  Without them, the raw model output must not be trusted. The evaluation (labelled set, prompt-injection cases, model comparison) is still being finalised;
-  see `docs/upstream-notes.md`.
+  Without them, the raw model output must not be trusted. Evaluation on 26 labelled cases (incl. prompt injection) and a comparison of 5 local models: see `docs/benchmark-2026-09-25.md`
+  (in short: no tested model beats an “always escalate” baseline by a large margin except `qwen3-coder:30b`; smaller models refuse to decide).
 - Known gaps: no real malicious LSASS access and no non-contained Defender detection in the evaluation set.
 - The agent is a **triage assistant**: every verdict is a proposal to be validated by an analyst.
 
