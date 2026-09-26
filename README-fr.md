@@ -120,7 +120,7 @@ WITH_TRIAGE=1 python3 detection/soar/shuffle_workflow.py deploy   # ajoute le n�
 ```
 
 Étapes manuelles dans TheHive (admin) : déclarer les champs custom `ai-verdict` (`true_positive`, `false_positive`, `needs_review`) et `ai-confidence` (`high`, `medium`, `low`) ;
-créer un profil avec `manageComment` pour `svc-llm` afin que le résumé soit écrit en commentaire. Tests unitaires : `python -m unittest discover -s tests` dans
+**créer côté TheHive** un profil avec la permission `manageComment` et l'assigner à `svc-llm` afin que le résumé soit écrit en commentaire ; en attendant, le résumé est écrit dans la description de l'alerte (repli automatique, non bloquant). Tests unitaires : `python -m unittest discover -s tests` dans
 `triage-agent/`. Non-régression de la détection : `detection/test/run-regression.sh`.
 
 ## Choix du modèle : trois profils

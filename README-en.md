@@ -118,7 +118,7 @@ WITH_TRIAGE=1 python3 detection/soar/shuffle_workflow.py deploy   # adds the tri
 ```
 
 Manual steps in TheHive (admin): declare the custom fields `ai-verdict` (`true_positive`, `false_positive`, `needs_review`) and `ai-confidence` (`high`, `medium`, `low`);
-create a profile with `manageComment` for `svc-llm` so that the summary is written as a comment. Run the unit tests with
+**create a TheHive profile** with the `manageComment` permission and assign it to `svc-llm` so that the summary is written as a comment; until then the summary is written in the alert description (automatic fallback, not blocking). Run the unit tests with
 `python -m unittest discover -s tests` in `triage-agent/`. Detection regression: `detection/test/run-regression.sh`.
 
 ## Model choice: three profiles
