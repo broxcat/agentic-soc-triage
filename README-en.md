@@ -129,6 +129,8 @@ Manual steps in TheHive (admin): declare the custom fields `ai-verdict` (`true_p
 | **(b) Robustness first** | `qwen3:30b-thinking` (`LLM_NUM_PREDICT=8000`) | Where resistance to prompt injection matters more than throughput: 45.6 s per alert instead of 7.8 s, same hardware. |
 | **(c) Light hardware** | none | **No light model is viable.** `qwen3:8b` (6.6 GB), `mistral-small3.2:24b` and `devstral:24b` do not beat the "always escalate" baseline. |
 
+> **Experimental lab mode (off by default)**: `TRIAGE_AUTOCLOSE=1` lets the LLM close/import alerts assigned to `svc-llm` WITHOUT human validation, to observe its behaviour. Risk: a semantic prompt injection can get a rule-level < 12 alert closed. See `CLAUDE.md` §7 and `triage-agent/README.md`. The nominal mode stays "the agent proposes, the human decides".
+
 ## Limits
 
 - Proof of concept on one lab; no production data, no multi-tenant or scale testing; TheHive runs on a trial licence.

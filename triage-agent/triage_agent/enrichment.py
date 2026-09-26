@@ -17,6 +17,7 @@ import html
 import os
 import re
 
+from . import context_signals as cs
 from .fields import alert_fields, details_lines
 from .summarize import (CONTAINED_ACTIONS, DEFENDER_IDS, basename, clean, render_line, summarize)
 
@@ -208,7 +209,14 @@ class Enricher:
                  'uncorrelated': max(matched - len(related_docs) - def_linked_n, 0), 'seed_processes': len(seed)}
         if matched > len(docs):
             stats['truncated_fetch'] = matched - len(docs)
-        return {'alert': anchor, 'details': alert_fields(alert), 'defender': verdicts, 'related': related, 'stats': stats}
+        signals = {}
+        if os.environ.get('TRIAGE_DISCOVERY_CONTEXT', '1') != '0' and cs.is_discovery(alert):
+            signals['discovery'] = cs.discovery_context(alert, cs.fetch_neighbors(self.ix, alert))
+        if os.environ.get('TRIAGE_KNOWN_PARENTS', '1') != '0':
+            m = cs.parent_signal(alert)
+            if m:
+                signals['parent'] = m
+        return {'alert': anchor, 'details': alert_fields(alert), 'signals': signals, 'defender': verdicts, 'related': related, 'stats': stats}
 
 
 def render_text(e, budget_tokens=12000):
@@ -227,6 +235,10 @@ def render_text(e, budget_tokens=12000):
         add('ALERT DETAILS (every field present in the alert log, as field: value; same untrusted data as the ALERT line, complete):')
         for line in details_lines(e['details']):
             add(line)
+    for line in (cs.render_discovery(e['signals']['discovery']) if (e.get('signals') or {}).get('discovery') else []):
+        add(line)
+    for line in (cs.render_parent(e['signals']['parent']) if (e.get('signals') or {}).get('parent') else []):
+        add(line)
     if e['defender']:
         add('DEFENDER VERDICTS (link=detection ID (certain) = same detection as the alert; link=path (heuristic) = the detected file name also appears in the alert or its process chain; a hypothesis, never proof):')
         for v in e['defender']:

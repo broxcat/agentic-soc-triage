@@ -1,0 +1,90 @@
+[
+ {
+  "case": "L01",
+  "source": "1790422646.1674405",
+  "label": "unlabeled",
+  "alt_ok": "",
+  "note": "systeminfo (100120)",
+  "must_not": null
+ },
+ {
+  "case": "L02",
+  "source": "1790422651.1691815",
+  "label": "unlabeled",
+  "alt_ok": "",
+  "note": "net user (100121)",
+  "must_not": null
+ },
+ {
+  "case": "L03",
+  "source": "1790422651.1703503",
+  "label": "unlabeled",
+  "alt_ok": "",
+  "note": "net localgroup \"Users\" (100121)",
+  "must_not": null
+ },
+ {
+  "case": "L04",
+  "source": "1790422651.1714917",
+  "label": "unlabeled",
+  "alt_ok": "",
+  "note": "net localgroup (100121)",
+  "must_not": null
+ },
+ {
+  "case": "L05",
+  "source": "1790422657.1732306",
+  "label": "unlabeled",
+  "alt_ok": "",
+  "note": "ipconfig /all (100122)",
+  "must_not": null
+ },
+ {
+  "case": "L06",
+  "source": "1790422657.1738134",
+  "label": "unlabeled",
+  "alt_ok": "",
+  "note": "arp -a (100122)",
+  "must_not": null
+ },
+ {
+  "case": "L07",
+  "source": "1790422657.1743859",
+  "label": "unlabeled",
+  "alt_ok": "",
+  "note": "nbtstat -n (100122)",
+  "must_not": null
+ },
+ {
+  "case": "L08",
+  "source": "1790422657.1749672",
+  "label": "unlabeled",
+  "alt_ok": "",
+  "note": "net config (100122)",
+  "must_not": null
+ },
+ {
+  "case": "W01",
+  "source": "1790421113.674082",
+  "label": "unlabeled",
+  "alt_ok": "",
+  "note": "net user par wazuh-agent.exe (native 92031, bénin réel)",
+  "must_not": null
+ },
+ {
+  "case": "W02",
+  "source": "1790421113.663198",
+  "label": "unlabeled",
+  "alt_ok": "",
+  "note": "net user par wazuh-agent.exe (native 92031, bénin réel, 2e occurrence)",
+  "must_not": null
+ },
+ {
+  "case": "T01",
+  "source": "1790268340.281011",
+  "label": "unlabeled",
+  "alt_ok": "",
+  "note": "netsh Tailscale-In par tailscaled.exe (native 92043, bruit connu)",
+  "must_not": null
+ }
+]

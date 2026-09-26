@@ -1,0 +1,17 @@
+{
+  "_comment": "Liste MAINTENUE PAR LE SOC des processus parents connus et légitimes (signal de légitimité, PAS un blanc-seing : le modèle est informé, rien n'est forcé). Correspondance sur le CHEMIN COMPLET du parent (regex ancrée) ET, si indiqué, sur l'utilisateur du parent : un binaire homonyme placé ailleurs ne correspond pas. Surcharge : variable TRIAGE_KNOWN_PARENTS_FILE. Entrées `enabled: false` = exemples à adapter à votre parc (noms de produits publics, NON observés dans ce lab).",
+  "parents": [
+    {"name": "Wazuh agent", "enabled": true,
+     "parent_image_regex": "(?i)^C:\\\\Program Files \\(x86\\)\\\\ossec-agent\\\\wazuh-agent\\.exe$", "parent_user_regex": "(?i)^NT AUTHORITY\\\\SYSTEM$",
+     "note": "observed in this lab: the agent runs `net user` (SCA/inventory) about every 3 hours, as SYSTEM"},
+    {"name": "Tailscale daemon", "enabled": true,
+     "parent_image_regex": "(?i)^C:\\\\Program Files\\\\Tailscale\\\\tailscaled\\.exe$", "parent_user_regex": "(?i)^NT AUTHORITY\\\\SYSTEM$",
+     "note": "observed in this lab: tailscaled runs netsh firewall-rule and network commands at start-up, as SYSTEM"},
+    {"name": "SCCM/MECM client (example, adapt)", "enabled": false,
+     "parent_image_regex": "(?i)^C:\\\\Windows\\\\CCM\\\\CcmExec\\.exe$", "parent_user_regex": "(?i)^NT AUTHORITY\\\\SYSTEM$",
+     "note": "endpoint management/inventory client; enable only if deployed"},
+    {"name": "Inventory agent (example, adapt path)", "enabled": false,
+     "parent_image_regex": "(?i)^C:\\\\Program Files\\\\YOUR_INVENTORY_AGENT\\\\agent\\.exe$", "parent_user_regex": "(?i)^NT AUTHORITY\\\\SYSTEM$",
+     "note": "GLPI/OCS/Lansweeper-style inventory agent; set the real installation path before enabling"}
+  ]
+}

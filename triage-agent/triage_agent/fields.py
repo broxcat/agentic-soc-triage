@@ -66,7 +66,7 @@ _MD_ACTIVE = re.compile(r'!?\[[^\]]*\]\([^)]*\)|`|<[^>]*>|[<>]')
 
 
 def _md_cell(text):
-    """Valeur en CODE SPAN : rien n'est interprété par le markdown (pas de mise en forme, titre, lien) et les backslashes restent tels quels (C:\Windows, un seul). Seuls la barre verticale
+    r"""Valeur en CODE SPAN : rien n'est interprété par le markdown (pas de mise en forme, titre, lien) et les backslashes restent tels quels (C:\Windows, un seul). Seuls la barre verticale
     (séparateur de colonne) est échappée ; backticks, HTML, liens et sauts de ligne sont retirés AVANT, donc la valeur ne peut pas fermer le code span ni injecter de balise."""
     t = _MD_ACTIVE.sub('', str(text))
     t = re.sub(r'\s+', ' ', t).strip().replace('|', '\\|')

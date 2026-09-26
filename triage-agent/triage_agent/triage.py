@@ -8,6 +8,7 @@ affichage, journal d'audit complet (entrée, prompt, sortie brute, verdict), AUC
 description en repli) et des observables sont écrits ; le statut de l'alerte n'est jamais modifié.
 """
 import datetime as dt
+import hashlib
 import json
 import os
 import re
@@ -67,6 +68,33 @@ def analyze(text, llm):
     return validate(parsed), raw, metrics, messages, nonce
 
 
+def legitimacy_markers(enr):
+    """Marqueurs de légitimité POSITIVE présents dans les données (déterministes) : sert à repérer les clôtures false_positive sans aucune preuve positive."""
+    out = []
+    sig = (enr or {}).get('signals') or {}
+    if sig.get('parent'):
+        out.append('known_parent:' + sig['parent']['name'])
+    if (sig.get('discovery') or {}).get('classification') == 'isolated':
+        out.append('discovery_isolated')
+    if any(v['link']['certain'] and v.get('status') == 'contained' for v in (enr or {}).get('defender', [])):
+        out.append('defender_contained_certain')
+    return out
+
+
+def build_trace(wz, enr, hits, excerpt, raw, metrics, text, llm):
+    ed = (((wz or {}).get('data') or {}).get('win') or {}).get('eventdata') or {}
+    fp = hashlib.sha1('|'.join([str(((wz or {}).get('rule') or {}).get('id')), str(ed.get('image', '')), str(ed.get('commandLine', '')), str(ed.get('parentImage', ''))]).encode()).hexdigest()[:16]
+    sig = (enr or {}).get('signals') or {}
+    disc = sig.get('discovery')
+    return {'raw_output': raw, 'llm_metrics': metrics, 'injection': {'suspected': bool(hits), 'patterns': hits, 'excerpt': excerpt},
+            'signals': {'discovery': ({k: disc[k] for k in ('classification', 'families', 'same_family_alerts', 'other_family_alerts', 'other_detections', 'other_detection_count')} if disc else None),
+                        'known_parent': (sig['parent']['name'] if sig.get('parent') else None)},
+            'legitimacy_markers': legitimacy_markers(enr), 'fingerprint': fp, 'input_chars': len(text or ''), 'model': getattr(llm, 'model', None),
+            'num_ctx': getattr(llm, 'num_ctx', None), 'think': getattr(llm, 'think', None), 'lang': os.environ.get('LLM_OUTPUT_LANG', 'en'),
+            'rule': {'id': str(((wz or {}).get('rule') or {}).get('id')), 'level': ((wz or {}).get('rule') or {}).get('level')},
+            'agent': ((wz or {}).get('agent') or {}).get('name')}
+
+
 def wait_for_alert(enricher, wazuh_alert_id, wait_s, sleep=time.sleep, step_s=3):
     """Course d'ingestion : l'intégration Wazuh appelle Shuffle dès la GÉNÉRATION de l'alerte, avant son indexation (observé le 24/09 : alerte introuvable dans
     l'indexer 45 ms après la requête). On réessaie jusqu'à `wait_s` secondes avant de conclure qu'elle n'existe pas."""
@@ -98,6 +126,7 @@ def run(thehive_alert_id, wazuh_alert_id, enricher, thehive, llm, budget_tokens=
     th_alert = thehive.get_alert(thehive_alert_id)
     if th_alert.get('sourceRef') != f'wazuh-{wazuh_alert_id}':
         audit.event('triage_rejected', reason='sourceRef does not match the Wazuh alert id', **rec); return None
+    enr, hits, excerpt = None, [], ''
     wz = wait_for_alert(enricher, wazuh_alert_id, float(os.environ.get('TRIAGE_INDEXER_WAIT_S', '90')) if wait_s is None else wait_s, sleep)
     if wz is None:
         dec, raw, metrics, messages, nonce, text, policy_notes = fallback('the Wazuh alert was not found in the indexer'), None, {}, [], None, '', []
@@ -162,4 +191,5 @@ def run(thehive_alert_id, wazuh_alert_id, enricher, thehive, llm, budget_tokens=
         except TheHiveError as e:
             audit.event('observable_error', error=str(e)[:120], **rec)
     audit.event('triage_written', closed=False, observables_written=n_obs, observables_dropped=len(dropped), **written, **rec)
+    dec['trace'] = build_trace(wz, enr, hits, excerpt, raw, metrics, text, llm)         # pour le mode d'auto-clôture (journal) ; JAMAIS écrit dans TheHive par ce pipeline
     return dec

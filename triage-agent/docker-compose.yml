@@ -29,6 +29,13 @@ services:
       - LLM_THINK=${LLM_THINK:-auto}
       - LLM_NUM_PREDICT=${LLM_NUM_PREDICT:-2500}
       - AUDIT_LOG_FILE=/var/log/triage/audit.jsonl
+      - AUTOCLOSE_LOG_FILE=/var/log/triage/autoclose.jsonl
+      # Mode expérimental de lab, désactivé par défaut (CLAUDE.md §7)
+      - TRIAGE_AUTOCLOSE=${TRIAGE_AUTOCLOSE:-0}
+      - TRIAGE_POLL_S=${TRIAGE_POLL_S:-15}
+      - TRIAGE_AUTOCLOSE_MIN_CONF=${TRIAGE_AUTOCLOSE_MIN_CONF:-low}
+      - TRIAGE_AUTOCLOSE_MAX_PER_HOUR=${TRIAGE_AUTOCLOSE_MAX_PER_HOUR:-30}
+      - TRIAGE_ASSIGNEE=${TRIAGE_ASSIGNEE:-svc-llm@soc-poc.local}
     volumes:
       - ../certs/wazuh/root-ca.pem:/certs/root-ca.pem:ro
       - triage_audit:/var/log/triage

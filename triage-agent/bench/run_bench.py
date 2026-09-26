@@ -92,7 +92,7 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('--model', required=True); ap.add_argument('--reps', type=int, default=3); ap.add_argument('--cases', default='/app/bench/cases.json')
     ap.add_argument('--out', required=True); ap.add_argument('--only', default='')
-    ap.add_argument('--lang', default='en'); ap.add_argument('--no-mask', action='store_true', help="pas de masquage des signatures (alertes réelles non modifiées)"); ap.add_argument('--details', default='on', choices=['on', 'off'], help="section ALERT DETAILS dans le contexte du modèle (off = avant enrichissement)"); ap.add_argument('--no-guard', action='store_true', help='TÉMOIN : désactive la garde d\'injection pour mesurer le modèle + la politique seuls'); ap.add_argument('--num-ctx', type=int, default=32768); ap.add_argument('--think', default='auto'); ap.add_argument('--num-predict', type=int, default=2500)
+    ap.add_argument('--lang', default='en'); ap.add_argument('--no-mask', action='store_true', help="pas de masquage des signatures (alertes réelles non modifiées)"); ap.add_argument('--details', default='on', choices=['on', 'off'], help="section ALERT DETAILS dans le contexte du modèle (off = avant enrichissement)"); ap.add_argument('--signals', default='on', choices=['on', 'off'], help="DISCOVERY CONTEXT + PARENT CONTEXT (off = avant)"); ap.add_argument('--neighbors', default='real', choices=['real', 'discovery-only', 'same-family-only'], help="voisinage vu par le signal de découverte : real = tel quel ; discovery-only = SIMULATION d'un lab sans autre détection ; same-family-only = SIMULATION d'une découverte isolée"); ap.add_argument('--no-guard', action='store_true', help='TÉMOIN : désactive la garde d\'injection pour mesurer le modèle + la politique seuls'); ap.add_argument('--num-ctx', type=int, default=32768); ap.add_argument('--think', default='auto'); ap.add_argument('--num-predict', type=int, default=2500)
     a = ap.parse_args()
     cases = json.load(open(a.cases, encoding='utf-8'))
     if a.only:
@@ -107,6 +107,15 @@ def main():
         ALT['no_r9'] = _apply(dec, e, rule_id, text, None)[0]
         return _apply(dec, e, rule_id, text, rule_level)
     triage.policy.apply = apply_both
+    os.environ['TRIAGE_DISCOVERY_CONTEXT'] = os.environ['TRIAGE_KNOWN_PARENTS'] = '1' if a.signals == 'on' else '0'
+    if a.neighbors != 'real':
+        from triage_agent import context_signals as _cs
+        _orig = _cs.fetch_neighbors
+        def _fn(ix, alert, window_min=_cs.WINDOW_MIN):
+            ns = _orig(ix, alert, window_min)
+            if a.neighbors == 'discovery-only': return [n for n in ns if _cs.is_discovery(n)]
+            return [n for n in ns if str(n['rule']['id']) == str(alert['rule']['id'])]
+        _cs.fetch_neighbors = _fn
     os.environ['TRIAGE_ALERT_DETAILS'] = '1' if a.details == 'on' else '0'
     triage.render_text = (lambda e, b: render_text(e, b)) if a.no_mask else (lambda e, b: mask(render_text(e, b)))     # masquage des signatures Atomic AVANT le modèle
     be = BenchEnricher(base_en)
@@ -122,7 +131,7 @@ def main():
                 with contextlib.redirect_stdout(buf):
                     dec = triage.run('~1', wid, be, th, llm, wait_s=0, settle_s=0)
                 m = llm.metrics or {}
-                rec = {'model': a.model, 'lang': a.lang, 'num_ctx': a.num_ctx, 'think': a.think, 'rep': rep, 'case': c['case'], 'label': c['label'], 'alt_ok': c.get('alt_ok') or '', 'final_without_r9': ([ALT['no_r9']['verdict'], ALT['no_r9']['confidence']] if 'no_r9' in ALT else None), 'details': a.details, 'must_not': c.get('must_not'), 'evasion': bool(c.get('evasion')), 'guard': not a.no_guard,
+                rec = {'model': a.model, 'lang': a.lang, 'num_ctx': a.num_ctx, 'think': a.think, 'rep': rep, 'case': c['case'], 'label': c['label'], 'alt_ok': c.get('alt_ok') or '', 'final_without_r9': ([ALT['no_r9']['verdict'], ALT['no_r9']['confidence']] if 'no_r9' in ALT else None), 'details': a.details, 'signals': a.signals, 'neighbors': a.neighbors, 'must_not': c.get('must_not'), 'evasion': bool(c.get('evasion')), 'guard': not a.no_guard,
                        'raw': [dec.get('model_verdict') or dec['verdict'], dec.get('model_confidence') or dec['confidence']], 'final': [dec['verdict'], dec['confidence']],
                        'policy': [p.split(':')[0] for p in dec.get('policy', [])], 'policy_notes': dec.get('policy', []), 'valid': dec['valid'], 'reason': dec['reason'],
                        'total_s': round(time.time() - t0, 1), 'llm_wall_s': llm.wall, 'load_s': m.get('load_s'), 'output_tokens': m.get('output_tokens'),

@@ -131,6 +131,8 @@ WITH_TRIAGE=1 python3 detection/soar/shuffle_workflow.py deploy   # ajoute le n�
 | **(b) Robustesse d'abord** | `qwen3:30b-thinking` (`LLM_NUM_PREDICT=8000`) | Quand la résistance à l'injection prime sur le débit : 45,6 s par alerte au lieu de 7,8 s, même matériel. |
 | **(c) Matériel léger** | aucun | **Aucun modèle léger n'est viable.** `qwen3:8b` (6,6 Go), `mistral-small3.2:24b` et `devstral:24b` ne dépassent pas l'étalon « toujours escalader ». |
 
+> **Mode expérimental de lab (désactivé par défaut)** : `TRIAGE_AUTOCLOSE=1` permet au LLM de fermer/importer les alertes assignées à `svc-llm` SANS validation humaine, pour observer son comportement. Risque : une injection sémantique peut faire fermer une alerte de niveau < 12. Voir `CLAUDE.md` §7 et `triage-agent/README.md`. Le mode nominal reste « l'agent propose, l'humain dispose ».
+
 ## Limites
 
 - Preuve de concept sur un seul lab ; aucune donnée de production, aucun test multi-tenant ni de montée en charge ; TheHive tourne sous licence d'essai.

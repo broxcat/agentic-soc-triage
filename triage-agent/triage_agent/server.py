@@ -12,6 +12,7 @@ import os
 import queue
 import re
 import threading
+import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 from . import audit
@@ -23,21 +24,28 @@ from . import triage
 
 MAX_BODY = 2048
 JOBS = queue.Queue(maxsize=100)
-INFLIGHT, LOCK = set(), threading.Lock()
+INFLIGHT, AUTO, LOCK = set(), set(), threading.Lock()
 TOKEN = os.environ.get('TRIAGE_AGENT_TOKEN', '')
 
 
+CLOSER = None                                                    # AutoCloser (mode expérimental) ; reste None tant que TRIAGE_AUTOCLOSE != 1
+
+
 def worker():
-    enricher, th, llm = Enricher(IndexerClient()), TheHiveClient(), OllamaClient()
+    enricher, llm = Enricher(IndexerClient()), OllamaClient()
+    th = CLOSER.th if CLOSER else TheHiveClient()
     while True:
         tid, wid = JOBS.get()
         try:
-            triage.run(tid, wid, enricher, th, llm)
+            dec = triage.run(tid, wid, enricher, th, llm)
+            if CLOSER and tid in AUTO:                                # uniquement les alertes assignées à svc-llm (jamais les requêtes du webhook)
+                alert = th.get_alert(tid); alert['_id'] = tid
+                CLOSER.process(alert, dec) if dec else CLOSER.reject(alert, 'pipeline_rejected')
         except Exception as e:                           # un échec ne doit jamais tuer le worker ; le type suffit (pas de corps de réponse, pas de secret)
             audit.event('triage_error', thehive_alert=tid, wazuh_alert=wid, error=type(e).__name__, detail=str(e)[:200])
         finally:
             with LOCK:
-                INFLIGHT.discard(tid)
+                INFLIGHT.discard(tid); AUTO.discard(tid)
             JOBS.task_done()
 
 
@@ -86,9 +94,38 @@ class Handler(BaseHTTPRequestHandler):
         self._send(202, {'status': 'queued'})
 
 
+def enqueue_assigned(tid, wid):
+    with LOCK:
+        if tid in INFLIGHT:
+            return False
+        try:
+            JOBS.put_nowait((tid, wid)); INFLIGHT.add(tid); AUTO.add(tid)
+        except queue.Full:
+            return False
+    audit.event('autoclose_queued', thehive_alert=tid, wazuh_alert=wid)
+    return True
+
+
+def poller():
+    while True:
+        try:
+            autoclose.poll_once(CLOSER, enqueue_assigned, INFLIGHT)
+        except Exception as e:                                       # le poller ne doit jamais mourir
+            audit.event('autoclose_poll_error', error=type(e).__name__, detail=str(e)[:160])
+        time.sleep(CLOSER.cfg.poll_s)
+
+
 def main():
     if not TOKEN or len(TOKEN) < 32:
         raise SystemExit('TRIAGE_AGENT_TOKEN absent ou trop court (< 32 caractères) : refus de démarrer')
+    global CLOSER
+    if os.environ.get('TRIAGE_AUTOCLOSE', '0') == '1':                # MODE EXPÉRIMENTAL : le module de clôture n'est importé et instancié QUE dans ce cas
+        from . import autoclose as _ac
+        globals()['autoclose'] = _ac
+        cfg = _ac.Config()
+        CLOSER = _ac.AutoCloser(_ac.AutoCloseClient(), _ac.Journal(cfg.journal), cfg)
+        audit.event('autoclose_enabled', assignee=cfg.assignee, poll_s=cfg.poll_s, min_confidence=cfg.min_conf, max_per_hour=cfg.max_per_hour, journal=cfg.journal)
+        threading.Thread(target=poller, daemon=True).start()
     threading.Thread(target=worker, daemon=True).start()
     port = int(os.environ.get('TRIAGE_PORT', '8080'))
     audit.event('service_start', port=port, mode='llm', model=os.environ.get('LLM_MODEL'), num_ctx=os.environ.get('LLM_CONTEXT_LENGTH'),
