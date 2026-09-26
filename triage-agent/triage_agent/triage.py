@@ -17,6 +17,7 @@ from . import audit
 from .decision import LIST_KEYS, fallback, grounded_observables, sanitize_text, strip_unsupported_technique_ids, validate
 from . import injection, policy
 from .enrichment import parse_time, render_text
+from .fields import alert_fields, markdown_table
 from .llm import LLMError
 from .prompt import build_messages
 from .thehive import TheHiveError
@@ -113,6 +114,13 @@ def run(thehive_alert_id, wazuh_alert_id, enricher, thehive, llm, budget_tokens=
         else:
             dec, raw, metrics, messages, nonce = analyze(text, llm)
             dec, policy_notes = policy.apply(dec, enr, (wz.get('rule') or {}).get('id'), text, (wz.get('rule') or {}).get('level'))
+    if wz is not None:                                                # tableau des champs du log dans le ticket : même source, assaini pour le rendu markdown, indépendant du LLM
+        try:
+            rows = alert_fields(wz)
+            if rows:
+                thehive.set_details_block(thehive_alert_id, markdown_table(rows))
+        except TheHiveError as e:
+            audit.event('details_block_error', error=str(e)[:120], **rec)
     audit.event('triage_input', input_chars=len(text), enrichment=text, prompt_messages=messages, nonce=nonce, **rec)
     audit.event('triage_decision', model=getattr(llm, 'model', None), raw_output=raw, llm_metrics=metrics, verdict=dec['verdict'], confidence=dec['confidence'],
                 summary=dec['summary'], reasoning=dec.get('reasoning', ''), observables=dec.get('observables', []),

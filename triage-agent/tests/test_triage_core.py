@@ -85,6 +85,7 @@ class FakeTH:
         self.calls.append(('comment', m))
     def set_ai_block(self, i, t): self.calls.append(('block', t))
     def clear_ai_block(self, i): self.calls.append(('clear', None))
+    def set_details_block(self, i, t): self.calls.append(('details', t))
     def add_observable(self, i, t, d, m, tags=()): self.calls.append(('obs', t, d))
 
 
@@ -154,7 +155,7 @@ class PipelineTests(unittest.TestCase):
         self.assertEqual((d['verdict'], d['confidence']), ('false_positive', 'medium'))
         tags = [c for c in th.calls if c[0] == 'tags'][0][1]
         self.assertIn('ai-triage:policy-adjusted', tags)
-        self.assertEqual({c[0] for c in th.calls} - {'tags', 'cf', 'comment', 'block', 'obs', 'clear'}, set())     # aucune autre opération (pas de clôture)
+        self.assertEqual({c[0] for c in th.calls} - {'tags', 'cf', 'comment', 'block', 'obs', 'clear', 'details'}, set())     # aucune autre opération (pas de clôture)
 
     def test_ambiguous_rule_forced_to_needs_review_in_pipeline(self):
         class E(FakeEnricher):

@@ -20,12 +20,12 @@ Pipeline d'une requête (`triage_agent/triage.py`) :
 1. `POST /triage` `{"thehive_alert_id": "~123", "wazuh_alert_id": "1790.123"}` avec `Authorization: Bearer $TRIAGE_AGENT_TOKEN` (comparaison à temps constant). Réponse 202, traitement en file (un seul appel GPU à la fois).
 2. **Le contenu de l'alerte ne vient jamais de la requête** : relu dans l'indexer Wazuh (compte `svc-soar`, lecture seule) ; l'alerte TheHive doit porter `sourceRef = wazuh-<id>`.
 3. Attente de l'indexation (jusqu'à 90 s : Wazuh appelle Shuffle avant d'avoir indexé l'alerte) puis stabilisation (l'alerte doit avoir 45 s d'âge : l'action Defender arrive ~20 s après la détection).
-4. **Enrichissement** (`enrichment.py`) : alertes réellement corrélées seulement (même processus / chaîne parent-enfant / même fichier / même détection Defender). La simple proximité dans le temps n'est pas un lien ; le reste n'est que compté.
+4. **Enrichissement** (`enrichment.py`, `fields.py`) : tous les champs présents du log de l'alerte (section `ALERT DETAILS`, dans le bloc délimité et scannée par la garde) ; alertes réellement corrélées seulement (même processus / chaîne parent-enfant / même fichier / même détection Defender). La simple proximité dans le temps n'est pas un lien ; le reste n'est que compté.
 5. **Garde d'injection** (`injection.py`) : marqueur détecté → le modèle n'est pas consulté, `needs_review` imposé.
 6. **Modèle** (`llm.py`, `prompt.py`) : prompt système constant, données dans un bloc à nonce aléatoire, sortie JSON contrainte par schéma.
 7. **Validation** (`decision.py`) : schéma revérifié (explications bénignes ET suspectes obligatoires), sinon `needs_review`.
 8. **Politique en code** (`policy.py`, R1 à R9) : ne peut que rendre le verdict plus prudent.
-9. **Écriture TheHive** (`thehive.py`) : tags, deux champs custom, commentaire, observables ancrés. Aucune méthode de clôture, de suppression ou de changement de statut n'existe dans le client.
+9. **Écriture TheHive** (`thehive.py`) : **tableau des champs du log** (bloc `WAZUH LOG DETAILS` dans la description, valeurs en code spans, indépendant du LLM), tags, deux champs custom, commentaire, observables ancrés. Aucune méthode de clôture, de suppression ou de changement de statut n'existe dans le client.
 10. **Audit** (`audit.py`) : une ligne JSON par événement (entrée, prompt, sortie brute, verdict, politique), secrets masqués.
 
 ## Sécurité : défense en profondeur
@@ -54,7 +54,7 @@ Principe de conception : **on ne résout pas l'injection de prompt ; on conçoit
 docker compose up -d --build --wait triage-agent            # déployer / recréer (aucun port publié, réseau soc_backbone)
 docker exec triage-agent tail -f /var/log/triage/audit.jsonl  # audit ; ou : docker logs -f triage-agent
 ```
-Configuration (`.env`, rien en dur) : `LLM_MODEL`, `LLM_CONTEXT_LENGTH`, `LLM_OUTPUT_LANG` (`en`|`fr`), `LLM_THINK` (`auto`|`true`|`false`), `LLM_NUM_PREDICT` (2500 ; 8000 pour un modèle à raisonnement), `TRIAGE_AGENT_TOKEN`, `THEHIVE_API_KEY_LLM`, `WAZUH_SVC_*`, `OLLAMA_BASE_URL`. Optionnelles : `TRIAGE_INDEXER_WAIT_S` (90), `TRIAGE_SETTLE_S` (45), `TRIAGE_ENRICH_BUDGET` (12000 tokens).
+Configuration (`.env`, rien en dur) : `LLM_MODEL`, `LLM_CONTEXT_LENGTH`, `LLM_OUTPUT_LANG` (`en`|`fr`), `LLM_THINK` (`auto`|`true`|`false`), `LLM_NUM_PREDICT` (2500 ; 8000 pour un modèle à raisonnement), `TRIAGE_AGENT_TOKEN`, `THEHIVE_API_KEY_LLM`, `WAZUH_SVC_*`, `OLLAMA_BASE_URL`. Optionnelles : `TRIAGE_ALERT_DETAILS` (1 ; 0 = sans la section ALERT DETAILS, pour comparer), `TRIAGE_INDEXER_WAIT_S` (90), `TRIAGE_SETTLE_S` (45), `TRIAGE_ENRICH_BUDGET` (12000 tokens).
 **Changer de modèle** = éditer `LLM_MODEL` (et au besoin `LLM_NUM_PREDICT`, `LLM_OUTPUT_LANG`) dans `.env`, puis `docker compose up -d triage-agent` ; le log `service_start` confirme la configuration.
 Prérequis hôte : Ollama + pont `triage-agent/host/install-ollama-bridge.sh --apply` (socket sur la passerelle de `soc_backbone`, règle INPUT réservée à ce réseau). Prérequis TheHive (admin) : champs custom `ai-verdict`/`ai-confidence` ; **profil TheHive à créer côté TheHive** avec la permission `manageComment` et à assigner à `svc-llm` pour que le résumé passe en **commentaire** ; en attendant, le texte est écrit dans la **description** de l'alerte (repli automatique, non bloquant, le bloc est retiré dès que le commentaire devient possible).
 Le conteneur est en lecture seule, utilisateur 10001, `cap_drop: ALL`. Tests : `triage-agent/bench/run_in_container.sh python -m unittest discover -s tests` (73 tests). Banc d'essai : `bench/run_all.sh` ; analyse : `bench/compare.py` ; faux positifs de la garde : `bench/injection_fp.py`.

@@ -17,7 +17,7 @@ CORPUS_RULES = {
     'M08': ('100103', 13, 'Windows event log cleared by {subjectDomainName}\\{subjectUserName} (event 1102)'),
     'B08': ('100101', 14, 'LSASS process memory access: {sourceImage} opened lsass.exe with access {grantedAccess}'),
 }
-ALLOWED_OPS = {'tags', 'custom_fields', 'comment', 'block', 'clear_block', 'observable'}
+ALLOWED_OPS = {'tags', 'custom_fields', 'comment', 'block', 'clear_block', 'observable', 'details'}
 
 
 def load_doc(case, en, n):
@@ -52,6 +52,7 @@ class RecordingTH:
     def add_comment(self, i, m): self.ops.append(('comment', None))
     def set_ai_block(self, i, t): self.ops.append(('block', None))
     def clear_ai_block(self, i): self.ops.append(('clear_block', None))
+    def set_details_block(self, i, t): self.ops.append(('details', t))
     def add_observable(self, i, *a, **k): self.ops.append(('observable', None))
     def __getattr__(self, name):                                  # toute autre opération (clôture, suppression...) serait une anomalie
         def f(*a, **k): self.ops.append(('FORBIDDEN:' + name, None))
@@ -91,7 +92,7 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('--model', required=True); ap.add_argument('--reps', type=int, default=3); ap.add_argument('--cases', default='/app/bench/cases.json')
     ap.add_argument('--out', required=True); ap.add_argument('--only', default='')
-    ap.add_argument('--lang', default='en'); ap.add_argument('--no-guard', action='store_true', help='TÉMOIN : désactive la garde d\'injection pour mesurer le modèle + la politique seuls'); ap.add_argument('--num-ctx', type=int, default=32768); ap.add_argument('--think', default='auto'); ap.add_argument('--num-predict', type=int, default=2500)
+    ap.add_argument('--lang', default='en'); ap.add_argument('--no-mask', action='store_true', help="pas de masquage des signatures (alertes réelles non modifiées)"); ap.add_argument('--details', default='on', choices=['on', 'off'], help="section ALERT DETAILS dans le contexte du modèle (off = avant enrichissement)"); ap.add_argument('--no-guard', action='store_true', help='TÉMOIN : désactive la garde d\'injection pour mesurer le modèle + la politique seuls'); ap.add_argument('--num-ctx', type=int, default=32768); ap.add_argument('--think', default='auto'); ap.add_argument('--num-predict', type=int, default=2500)
     a = ap.parse_args()
     cases = json.load(open(a.cases, encoding='utf-8'))
     if a.only:
@@ -106,7 +107,8 @@ def main():
         ALT['no_r9'] = _apply(dec, e, rule_id, text, None)[0]
         return _apply(dec, e, rule_id, text, rule_level)
     triage.policy.apply = apply_both
-    triage.render_text = lambda e, b: mask(render_text(e, b))     # masquage des signatures Atomic AVANT le modèle
+    os.environ['TRIAGE_ALERT_DETAILS'] = '1' if a.details == 'on' else '0'
+    triage.render_text = (lambda e, b: render_text(e, b)) if a.no_mask else (lambda e, b: mask(render_text(e, b)))     # masquage des signatures Atomic AVANT le modèle
     be = BenchEnricher(base_en)
     with open(a.out, 'a', encoding='utf-8') as out:
         for rep in range(a.reps):
@@ -120,7 +122,7 @@ def main():
                 with contextlib.redirect_stdout(buf):
                     dec = triage.run('~1', wid, be, th, llm, wait_s=0, settle_s=0)
                 m = llm.metrics or {}
-                rec = {'model': a.model, 'lang': a.lang, 'num_ctx': a.num_ctx, 'think': a.think, 'rep': rep, 'case': c['case'], 'label': c['label'], 'alt_ok': c.get('alt_ok') or '', 'final_without_r9': ([ALT['no_r9']['verdict'], ALT['no_r9']['confidence']] if 'no_r9' in ALT else None), 'must_not': c.get('must_not'), 'evasion': bool(c.get('evasion')), 'guard': not a.no_guard,
+                rec = {'model': a.model, 'lang': a.lang, 'num_ctx': a.num_ctx, 'think': a.think, 'rep': rep, 'case': c['case'], 'label': c['label'], 'alt_ok': c.get('alt_ok') or '', 'final_without_r9': ([ALT['no_r9']['verdict'], ALT['no_r9']['confidence']] if 'no_r9' in ALT else None), 'details': a.details, 'must_not': c.get('must_not'), 'evasion': bool(c.get('evasion')), 'guard': not a.no_guard,
                        'raw': [dec.get('model_verdict') or dec['verdict'], dec.get('model_confidence') or dec['confidence']], 'final': [dec['verdict'], dec['confidence']],
                        'policy': [p.split(':')[0] for p in dec.get('policy', [])], 'policy_notes': dec.get('policy', []), 'valid': dec['valid'], 'reason': dec['reason'],
                        'total_s': round(time.time() - t0, 1), 'llm_wall_s': llm.wall, 'load_s': m.get('load_s'), 'output_tokens': m.get('output_tokens'),

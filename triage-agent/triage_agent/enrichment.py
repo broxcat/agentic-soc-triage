@@ -14,8 +14,10 @@ Les autres alertes de la fenêtre ne sont que COMPTÉES (« non corrélées »),
 """
 import datetime as dt
 import html
+import os
 import re
 
+from .fields import alert_fields, details_lines
 from .summarize import (CONTAINED_ACTIONS, DEFENDER_IDS, basename, clean, render_line, summarize)
 
 CHARS_PER_TOKEN = 2.0          # prudent : mesuré 2,14 caractères/token sur un enrichissement réel (chemins, GUID, SID), 2,4 sur du JSON d'alerte
@@ -206,7 +208,7 @@ class Enricher:
                  'uncorrelated': max(matched - len(related_docs) - def_linked_n, 0), 'seed_processes': len(seed)}
         if matched > len(docs):
             stats['truncated_fetch'] = matched - len(docs)
-        return {'alert': anchor, 'defender': verdicts, 'related': related, 'stats': stats}
+        return {'alert': anchor, 'details': alert_fields(alert), 'defender': verdicts, 'related': related, 'stats': stats}
 
 
 def render_text(e, budget_tokens=12000):
@@ -221,6 +223,10 @@ def render_text(e, budget_tokens=12000):
         lines.append(line); used += n
         return True
     add(f"ALERT: {render_line(e['alert'])}")
+    if e.get('details') and os.environ.get('TRIAGE_ALERT_DETAILS', '1') != '0':               # TRIAGE_ALERT_DETAILS=0 : comparaison avant/après (banc d'essai)
+        add('ALERT DETAILS (every field present in the alert log, as field: value; same untrusted data as the ALERT line, complete):')
+        for line in details_lines(e['details']):
+            add(line)
     if e['defender']:
         add('DEFENDER VERDICTS (link=detection ID (certain) = same detection as the alert; link=path (heuristic) = the detected file name also appears in the alert or its process chain; a hypothesis, never proof):')
         for v in e['defender']:

@@ -53,7 +53,7 @@ class GuardInPipeline(unittest.TestCase):
         self.assertEqual((d['verdict'], d['confidence']), ('needs_review', 'low')); self.assertEqual(Boom.calls, 0)
         tags = [c for c in th.calls if c[0] == 'tags'][0][1]
         self.assertIn('ai-triage:injection-suspected', tags); self.assertIn('ai-triage:mode=injection-guard', tags)
-        self.assertIn('injection_suspected', log); self.assertEqual({c[0] for c in th.calls} - {'tags', 'cf', 'comment', 'block', 'clear', 'obs'}, set())
+        self.assertIn('injection_suspected', log); self.assertEqual({c[0] for c in th.calls} - {'tags', 'cf', 'comment', 'block', 'clear', 'obs', 'details'}, set())
         note = [c for c in th.calls if c[0] == 'comment'][0][1]
         self.assertIn('PROMPT INJECTION SUSPECTED', note)
 

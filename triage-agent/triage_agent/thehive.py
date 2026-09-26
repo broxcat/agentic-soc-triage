@@ -20,7 +20,10 @@ import urllib.request
 
 AI_BEGIN = '=== AI TRIAGE (proposal, not a decision) ==='
 AI_END = '=== END AI TRIAGE ==='
+DETAILS_BEGIN = '=== WAZUH LOG DETAILS (source: Wazuh indexer; values normalized) ==='
+DETAILS_END = '=== END WAZUH LOG DETAILS ==='
 _BLOCK_RE = re.compile(re.escape(AI_BEGIN) + r'.*?' + re.escape(AI_END), re.S)
+_DETAILS_RE = re.compile(re.escape(DETAILS_BEGIN) + r'.*?' + re.escape(DETAILS_END), re.S)
 ALERT_ID_RE = re.compile(r'^~\d{1,20}$')
 
 
@@ -91,6 +94,17 @@ class TheHiveClient:
         block = f'{AI_BEGIN}\n{text}\n{AI_END}'
         new = _BLOCK_RE.sub(lambda m: block, desc) if _BLOCK_RE.search(desc) else (desc.rstrip() + '\n\n' + block)
         self._call('PATCH', f'/alert/{alert_id}', {'description': new})
+
+    def set_details_block(self, alert_id, table_md):
+        """Écrit (ou remplace) le bloc « WAZUH LOG DETAILS » (tableau des champs du log) dans la description ; le reste de la description est conservé."""
+        self._check(alert_id)
+        desc = self.get_alert(alert_id).get('description') or ''
+        block = f'{DETAILS_BEGIN}\n\n{table_md}\n\n{DETAILS_END}'
+        base = _DETAILS_RE.sub('', desc).rstrip()                                        # retire l'ancien tableau, puis le replace : toujours AVANT le bloc IA s'il existe
+        m = _BLOCK_RE.search(base)
+        new = (base[:m.start()].rstrip() + '\n\n' + block + '\n\n' + base[m.start():]) if m else (base + '\n\n' + block)
+        if new != desc:
+            self._call('PATCH', f'/alert/{alert_id}', {'description': new})
 
     def clear_ai_block(self, alert_id):
         """Retire le bloc IA de la description (une fois le résumé passé en commentaire) ; ne touche à rien d'autre."""
