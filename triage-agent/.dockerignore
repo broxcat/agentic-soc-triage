@@ -10,7 +10,8 @@
 .gitignore
 .dockerignore
 tests
-scripts
+scripts/*
+!scripts/autoclose_retry.py
 host
 bench
 *.md

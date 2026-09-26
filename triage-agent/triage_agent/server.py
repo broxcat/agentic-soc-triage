@@ -31,18 +31,35 @@ TOKEN = os.environ.get('TRIAGE_AGENT_TOKEN', '')
 CLOSER = None                                                    # AutoCloser (mode expérimental) ; reste None tant que TRIAGE_AUTOCLOSE != 1
 
 
+def process_job(tid, wid, enricher, th, llm):
+    """Un traitement complet. Ne lève jamais (un échec ne doit jamais tuer le worker)."""
+    auto = bool(CLOSER) and tid in AUTO                       # uniquement les alertes assignées à svc-llm (jamais les requêtes du webhook)
+    try:
+        if auto:
+            CLOSER.start(tid, f'wazuh-{wid}')
+        dec = triage.run(tid, wid, enricher, th, llm)
+        if auto:
+            alert = th.get_alert(tid); alert['_id'] = tid
+            kind = autoclose.failure_kind(dec) if dec else None
+            if not dec:
+                CLOSER.reject(alert, 'pipeline_rejected')
+            elif kind:
+                CLOSER.fail_decision(alert, dec, kind)          # panne (Ollama, indexer) : erreur à relancer, pas un avis du modèle
+            else:
+                CLOSER.process(alert, dec)
+    except Exception as e:                           # le type suffit (pas de corps de réponse, pas de secret)
+        audit.event('triage_error', thehive_alert=tid, wazuh_alert=wid, error=type(e).__name__, detail=str(e)[:200])
+        if auto:
+            CLOSER.fail_exception(tid, f'wazuh-{wid}', e)      # ligne `error` dans autoclose.jsonl + compteur d'essais : plus de boucle infinie
+
+
 def worker():
     enricher, llm = Enricher(IndexerClient()), OllamaClient()
     th = CLOSER.th if CLOSER else TheHiveClient()
     while True:
         tid, wid = JOBS.get()
         try:
-            dec = triage.run(tid, wid, enricher, th, llm)
-            if CLOSER and tid in AUTO:                                # uniquement les alertes assignées à svc-llm (jamais les requêtes du webhook)
-                alert = th.get_alert(tid); alert['_id'] = tid
-                CLOSER.process(alert, dec) if dec else CLOSER.reject(alert, 'pipeline_rejected')
-        except Exception as e:                           # un échec ne doit jamais tuer le worker ; le type suffit (pas de corps de réponse, pas de secret)
-            audit.event('triage_error', thehive_alert=tid, wazuh_alert=wid, error=type(e).__name__, detail=str(e)[:200])
+            process_job(tid, wid, enricher, th, llm)
         finally:
             with LOCK:
                 INFLIGHT.discard(tid); AUTO.discard(tid)

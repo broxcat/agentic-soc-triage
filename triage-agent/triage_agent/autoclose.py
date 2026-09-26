@@ -25,6 +25,10 @@ from .thehive import ALERT_ID_RE, TheHiveClient, TheHiveError
 
 CONF_ORDER = {'low': 0, 'medium': 1, 'high': 2}
 SEEN = 'ai-autoclose:seen'
+FAILED = 'ai-autoclose:failed'                                # 3 échecs de traitement : le poller n'y touche plus (relance manuelle : scripts/autoclose_retry.py)
+ERROR = 'ai-autoclose:error'
+ATTEMPT = 'ai-autoclose:attempt='                             # compteur d'essais en échec, durable (survit à un redémarrage)
+RETRY_TAGS = (SEEN, FAILED, ERROR, ATTEMPT, 'ai-autoclose:no-action', 'ai-autoclose:blocked-injection', 'ai-autoclose:invalid-output', 'ai-autoclose:import-denied', 'ai-autoclose:skipped')
 SOURCEREF_RE = re.compile(r'^wazuh-(\d{9,12}\.\d{1,12})$')
 CLOSED_STAGES = ('Closed', 'Imported')
 
@@ -40,6 +44,8 @@ class Config:
         self.max_per_hour = int(os.environ.get('TRIAGE_AUTOCLOSE_MAX_PER_HOUR', '30'))
         self.assignee = os.environ.get('TRIAGE_ASSIGNEE', 'svc-llm@soc-poc.local')
         self.journal = os.environ.get('AUTOCLOSE_LOG_FILE', '/var/log/triage/autoclose.jsonl')
+        self.max_attempts = int(os.environ.get('TRIAGE_AUTOCLOSE_MAX_ATTEMPTS', '3'))
+        self.retry_backoff_s = float(os.environ.get('TRIAGE_RETRY_BACKOFF_S', '30'))         # 30 s, 60 s, 120 s... entre deux essais d'une même alerte
         if self.min_conf not in CONF_ORDER:
             raise ValueError('TRIAGE_AUTOCLOSE_MIN_CONF doit valoir low, medium ou high')
 
@@ -100,6 +106,31 @@ class Journal:
         return n
 
 
+def failure_kind(dec):
+    """Un `fallback` dû à une PANNE (Ollama injoignable, alerte absente de l'indexer) n'est pas un avis du modèle : c'est une erreur de traitement, à relancer.
+    Une sortie du modèle non conforme au schéma (`invalid_output`) reste, elle, une réponse du modèle."""
+    reason = (dec.get('reason') or '') if not dec.get('valid') else ''
+    if reason.startswith('LLM unavailable'):
+        return 'llm_unavailable'
+    if reason.startswith('the Wazuh alert was not found'):
+        return 'alert_not_found'
+    return None
+
+
+def exception_kind(exc):
+    from .indexer import IndexerError
+    return 'thehive_error' if isinstance(exc, TheHiveError) else 'indexer_error' if isinstance(exc, IndexerError) else 'exception'
+
+
+def status_of(rec):
+    """Statut d'une ligne de décision : closed | imported | left_open | blocked (aucune action par sécurité) | error."""
+    if rec.get('action') == 'closed_fp':
+        return 'closed'
+    if rec.get('action') == 'imported':
+        return 'imported'
+    return 'blocked' if rec.get('reason_not_closed') in ('injection_guard', 'sourceref_not_wazuh', 'pipeline_rejected') else 'left_open'
+
+
 def decide(dec, min_conf):
     """(action, raison_de_non_action). `dec` = décision FINALE (après politique)."""
     if (dec.get('trace') or {}).get('injection', {}).get('suspected') or dec.get('injection'):
@@ -117,6 +148,7 @@ class AutoCloser:
     def __init__(self, thehive, journal, cfg, clock=time.time):
         self.th, self.journal, self.cfg, self.clock = thehive, journal, cfg, clock
         self.recent = collections.deque(journal.closures_since(clock() - 3600))       # reprise après redémarrage
+        self.next_try, self.tries = {}, {}                                            # backoff et compteur d'essais (repli mémoire si TheHive ne prend pas le tag)
 
     def at_cap(self):
         now = self.clock()
@@ -124,9 +156,59 @@ class AutoCloser:
             self.recent.popleft()
         return len(self.recent) >= self.cfg.max_per_hour
 
-    @staticmethod
-    def eligible(alert):
-        return (alert.get('stage') not in CLOSED_STAGES and SEEN not in (alert.get('tags') or []))
+    def eligible(self, alert):
+        tags = alert.get('tags') or []
+        return (alert.get('stage') not in CLOSED_STAGES and SEEN not in tags and FAILED not in tags and self.next_try.get(alert.get('_id'), 0) <= self.clock())
+
+    def attempts_of(self, alert):
+        tagged = max([int(t[len(ATTEMPT):]) for t in (alert.get('tags') or []) if t.startswith(ATTEMPT) and t[len(ATTEMPT):].isdigit()] or [0])
+        return max(tagged, self.tries.get(alert.get('_id'), 0))
+
+    def start(self, tid, source_ref):
+        """Ligne `running` au début du traitement (le dernier état d'une alerte est sa dernière ligne). Ne lève jamais."""
+        try:
+            self.journal.write(self._line(tid, source_ref, 'running'))
+        except Exception:
+            pass
+
+    def _line(self, tid, source_ref, status, **extra):
+        now = self.clock()
+        return {'decision_id': str(uuid.uuid4()), 'ts': dt.datetime.fromtimestamp(now, dt.timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ'), 'epoch': now, 'autoclose_mode': 1,
+                'thehive_alert': tid, 'sourceRef': source_ref, 'status': status, 'action': 'none', **extra}
+
+    def _error(self, alert, rec, kind, detail):
+        """Échec de TRAITEMENT (≠ avis du modèle) : ligne `error` (cause, essai n/N), tag d'essai, backoff ; au N-ième échec : tag `failed`, le poller n'y revient plus.
+        Ne lève jamais (un échec d'écriture des tags est noté dans la ligne, le compteur mémoire garantit tout de même l'arrêt)."""
+        tid = alert['_id']
+        n = self.attempts_of(alert) + 1
+        self.tries[tid] = n
+        final = n >= self.cfg.max_attempts
+        rec.update(status='error', action='none', reason_not_closed=kind, error_kind=kind, error_detail=sanitize_text(audit.scrub(detail), 160), attempts=n, max_attempts=self.cfg.max_attempts, final=final)
+        rec.pop('error', None)
+        if final:
+            self.next_try.pop(tid, None)
+        else:
+            self.next_try[tid] = self.clock() + self.cfg.retry_backoff_s * 2 ** (n - 1)
+            rec['next_try_in_s'] = self.cfg.retry_backoff_s * 2 ** (n - 1)
+        try:
+            self.th.set_tags(tid, [f'{ATTEMPT}{n}', ERROR] + ([FAILED] if final else []), remove_prefixes=(ATTEMPT,))
+        except Exception as e:
+            rec['tag_error'] = type(e).__name__
+        self.journal.write(rec)
+        return rec
+
+    def fail_decision(self, alert, dec, kind):
+        """Pipeline terminé sans avis exploitable à cause d'une panne (llm_unavailable, alert_not_found)."""
+        rec = self._base(alert, dec, self.clock())
+        return self._error(alert, rec, kind, dec.get('reason') or kind)
+
+    def fail_exception(self, tid, source_ref, exc):
+        """Exception non prévue dans le worker : visible dans autoclose.jsonl (avant : audit.jsonl seulement, et boucle de relance toutes les 15 s sans fin). Ne lève jamais."""
+        try:
+            alert = {'_id': tid, 'sourceRef': source_ref, 'tags': []}
+            return self._error(alert, self._line(tid, source_ref, 'error'), exception_kind(exc), f'{type(exc).__name__}: {exc}')
+        except Exception:
+            return None
 
     def record_text(self, rec, dec):
         tr = dec.get('trace') or {}
@@ -169,10 +251,11 @@ class AutoCloser:
                     rec['action'], rec['reason_not_closed'], rec['error'] = 'none', 'import_not_permitted', str(e)[:160]
                     tags.append('ai-autoclose:import-denied')
         except TheHiveError as e:
-            rec['action'], rec['reason_not_closed'], rec['error'] = 'none', 'thehive_error', str(e)[:160]
-            tags.append('ai-autoclose:error')
+            return self._error(alert, rec, 'thehive_error', str(e))                       # la clôture/trace a échoué : à relancer (3 essais), pas d'étiquette `seen`
+        rec['status'] = status_of(rec)
         try:
-            self.th.set_tags(tid, tags)
+            self.th.set_tags(tid, tags, remove_prefixes=(ATTEMPT, ERROR))
+            self.tries.pop(tid, None); self.next_try.pop(tid, None)
         except TheHiveError as e:
             rec['tag_error'] = str(e)[:120]
         self.journal.write(rec)
@@ -182,7 +265,7 @@ class AutoCloser:
         """Alerte assignée mais inexploitable (sourceRef non Wazuh, pipeline refusé) : marquée vue et journalisée."""
         now = self.clock()
         rec = {'decision_id': str(uuid.uuid4()), 'ts': dt.datetime.fromtimestamp(now, dt.timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ'), 'epoch': now, 'autoclose_mode': 1,
-               'thehive_alert': alert.get('_id'), 'sourceRef': alert.get('sourceRef'), 'action': 'none', 'reason_not_closed': why}
+               'thehive_alert': alert.get('_id'), 'sourceRef': alert.get('sourceRef'), 'status': 'blocked', 'action': 'none', 'reason_not_closed': why}
         try:
             self.th.set_tags(alert['_id'], [SEEN, 'ai-autoclose:skipped'])
         except TheHiveError as e:

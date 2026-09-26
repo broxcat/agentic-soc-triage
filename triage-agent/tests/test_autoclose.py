@@ -1,5 +1,6 @@
 """Auto-clôture (mode expérimental de lab) : décisions, traçabilité, isolation quand le mode est désactivé, idempotence, plafond horaire, rapport."""
 import io, json, os, subprocess, sys, tempfile, unittest
+os.environ.setdefault('TRIAGE_AGENT_TOKEN', 'x' * 40)
 from contextlib import redirect_stdout
 
 from triage_agent import autoclose as ac
@@ -47,6 +48,7 @@ class Harness:
 class Base(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.mkdtemp(); self.saved = dict(os.environ)
+        os.environ.update(TRIAGE_INDEXER_WAIT_S='0', TRIAGE_SETTLE_S='0')                                               # pas d'attente réelle dans les tests
     def tearDown(self):
         os.environ.clear(); os.environ.update(self.saved)
 
@@ -165,11 +167,142 @@ class Report(Base):
         h.run(dict(FP, confidence='high'))                                                                                    # brut high, aucun marqueur -> À REVOIR
         path = h.cfg.journal
         out = subprocess.run([sys.executable, '/app/scripts/autoclose_report.py', path], capture_output=True, text=True).stdout
-        self.assertIn('À REVOIR PAR UN HUMAIN (false_positive brut `high` sans marqueur de légitimité) : 1', out); self.assertIn('OUI', out)
+        self.assertIn('À REVOIR PAR UN HUMAIN : 1', out); self.assertIn('OUI', out)
         rows = h.lines(); rows[0]['legitimacy_markers'] = ['known_parent:Wazuh agent']
         with open(path, 'w') as f: f.write(json.dumps(rows[0]) + '\n')
         out = subprocess.run([sys.executable, '/app/scripts/autoclose_report.py', path], capture_output=True, text=True).stdout
-        self.assertIn('À REVOIR PAR UN HUMAIN (false_positive brut `high` sans marqueur de légitimité) : 0', out)
+        self.assertIn('À REVOIR PAR UN HUMAIN : 0', out)
+
+
+class StatefulTH(FakeAC):
+    """TheHive minimal avec de vrais tags et un stage, pour rejouer le poller et le retry."""
+    def __init__(self, ref, tags=(), stage='New', assignee='svc-llm@soc-poc.local', **kw):
+        super().__init__(ref, **kw); self.a = {'_id': '~1', 'sourceRef': ref, 'tags': list(tags), 'stage': stage, 'status': 'New', 'assignee': assignee}
+    def set_tags(self, i, add, remove_prefixes=()):
+        kept = [x for x in self.a['tags'] if not any(x.startswith(p) for p in remove_prefixes)]
+        self.a['tags'] = kept + [x for x in add if x not in kept]; self.calls.append(('tags', list(add))); return self.a['tags']
+    def list_assigned(self, assignee): return [dict(self.a)]
+    def get_alert(self, i): return dict(self.a)
+
+
+class Boom(FakeEnricher):
+    def __init__(self, exc): super().__init__(); self.exc = exc
+    def fetch_alert(self, i): raise self.exc
+
+
+def make(tmp, **cfg):
+    h = Harness(tmp, **cfg); th = StatefulTH('wazuh-1790000000.1'); t = [1.79e9]
+    return h, th, t, ac.AutoCloser(th, h.journal, h.cfg, lambda: t[0])
+
+
+def job(closer, th, enricher, llm, wid='1790000000.1'):
+    from triage_agent import server
+    server.CLOSER, server.AUTO, server.autoclose = closer, {'~1'}, ac
+    try:
+        with redirect_stdout(io.StringIO()):
+            server.process_job('~1', wid, enricher, th, llm)
+    finally:
+        server.CLOSER, server.AUTO = None, set()
+
+
+class Failures(Base):
+    def test_status_on_every_outcome(self):
+        for out, st in ((FP, 'closed'), (TP, 'imported'), (NR, 'left_open'), ('not json', 'left_open')):
+            h = Harness(self.tmp); rec, th, _ = h.run(out); self.assertEqual(rec['status'], st, out)
+
+    def test_ollama_down_is_error_not_a_model_opinion(self):
+        h, th, t, closer = make(self.tmp)
+        job(closer, th, FakeEnricher(), FakeLLM(err='ollama URLError'))
+        lines = h.lines(); self.assertEqual([l['status'] for l in lines], ['running', 'error'])
+        e = lines[-1]; self.assertEqual((e['error_kind'], e['attempts'], e['final']), ('llm_unavailable', 1, False)); self.assertIn('ollama URLError', e['error_detail'])
+        self.assertNotIn('close_fp', [c[0] for c in th.calls]); self.assertNotIn(ac.SEEN, th.a['tags']); self.assertIn(ac.ATTEMPT + '1', th.a['tags'])
+        self.assertNotEqual(e['status'], 'left_open')                                                                   # jamais confondu avec un needs_review du modèle
+
+    def test_real_needs_review_and_invalid_json_are_not_errors(self):
+        for out in (NR, 'garbage'):
+            h, th, t, closer = make(self.tmp); job(closer, th, FakeEnricher(), FakeLLM(out)); self.assertEqual(h.lines()[-1]['status'], 'left_open')
+            os.remove(h.cfg.journal)
+
+    def test_alert_not_in_indexer_is_error(self):
+        h, th, t, closer = make(self.tmp); job(closer, th, FakeEnricher(found=False), FakeLLM(FP))
+        self.assertEqual(h.lines()[-1]['error_kind'], 'alert_not_found')
+
+    def test_worker_exception_writes_error_line_and_does_not_loop(self):
+        from triage_agent.indexer import IndexerError
+        h, th, t, closer = make(self.tmp, TRIAGE_RETRY_BACKOFF_S=30); queued = []
+        enq = lambda tid, wid: queued.append(tid) or True
+        job(closer, th, Boom(IndexerError('indexer HTTP 500')), FakeLLM(FP))
+        e = h.lines()[-1]; self.assertEqual((e['status'], e['error_kind'], e['attempts']), ('error', 'indexer_error', 1))
+        self.assertEqual(ac.poll_once(closer, enq, set()), 0)                                                             # backoff : pas de reprise à 15 s
+        t[0] += 31; self.assertEqual(ac.poll_once(closer, enq, set()), 1)                                                 # après 30 s : 2e essai
+        job(closer, th, Boom(RuntimeError('bug')), FakeLLM(FP)); t[0] += 61                                               # exception inattendue (2e échec)
+        self.assertEqual(h.lines()[-1]['error_kind'], 'exception'); self.assertEqual(ac.poll_once(closer, enq, set()), 1)
+        job(closer, th, Boom(RuntimeError('bug')), FakeLLM(FP))                                                           # 3e échec : abandon
+        last = h.lines()[-1]; self.assertEqual((last['attempts'], last['final']), (3, True)); self.assertIn(ac.FAILED, th.a['tags']); self.assertNotIn(ac.SEEN, th.a['tags'])
+        for _ in range(5):
+            t[0] += 10_000; self.assertEqual(ac.poll_once(closer, enq, set()), 0)                                         # plus jamais repris : fin de la boucle infinie
+        self.assertEqual(len(queued), 2)
+
+    def test_attempt_counter_survives_restart_via_tag(self):
+        h, th, t, closer = make(self.tmp); job(closer, th, Boom(RuntimeError('x')), FakeLLM(FP))
+        closer2 = ac.AutoCloser(th, h.journal, h.cfg, lambda: t[0] + 1000)                                                # nouveau process : compteur mémoire vide
+        self.assertEqual(closer2.attempts_of(th.a), 1)
+
+    def test_thehive_error_during_close_counts_as_attempt(self):
+        h, th, t, closer = make(self.tmp); th.close_ok = False; job(closer, th, FakeEnricher(), FakeLLM(FP))
+        e = h.lines()[-1]; self.assertEqual((e['status'], e['error_kind'], e['attempts']), ('error', 'thehive_error', 1)); self.assertEqual(e['final_verdict'], 'false_positive')
+
+    def test_success_clears_previous_error_tags(self):
+        h, th, t, closer = make(self.tmp); job(closer, th, Boom(RuntimeError('x')), FakeLLM(FP)); t[0] += 40
+        job(closer, th, FakeEnricher(), FakeLLM(FP))
+        self.assertEqual(h.lines()[-1]['status'], 'closed'); self.assertNotIn(ac.ATTEMPT + '1', th.a['tags']); self.assertNotIn(ac.ERROR, th.a['tags']); self.assertIn(ac.SEEN, th.a['tags'])
+
+    def test_error_detail_is_scrubbed(self):
+        os.environ['THEHIVE_API_KEY_LLM'] = 'SECRETSECRET123'
+        h, th, t, closer = make(self.tmp); job(closer, th, Boom(RuntimeError('boom SECRETSECRET123')), FakeLLM(FP))
+        self.assertNotIn('SECRETSECRET123', open(h.cfg.journal).read())
+
+
+class Retry(Base):
+    def load(self):
+        sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..', 'scripts'))
+        import autoclose_retry; return autoclose_retry
+
+    def test_retry_removes_blocking_tags_and_keeps_others(self):
+        th = StatefulTH('wazuh-1790000000.1', tags=[ac.SEEN, ac.FAILED, ac.ERROR, ac.ATTEMPT + '3', 'ai-autoclose:no-action', 'ai-triage:verdict=needs_review', 'human-verdict:true_positive'])
+        ok, msg = self.load().retry(th, '~1')
+        self.assertTrue(ok); self.assertEqual(sorted(th.a['tags']), ['ai-triage:verdict=needs_review', 'human-verdict:true_positive'])
+        cl = ac.AutoCloser(th, Harness(self.tmp).journal, ac.Config()); self.assertTrue(cl.eligible(th.a))                # de nouveau éligible pour le poller
+        self.assertNotIn('close_fp', [c[0] for c in th.calls])                                                            # ne ferme rien
+
+    def test_retry_refuses_closed_alert(self):
+        for stage in ('Closed', 'Imported'):
+            th = StatefulTH('wazuh-1790000000.1', tags=[ac.SEEN, 'ai-autoclosed'], stage=stage); before = list(th.a['tags'])
+            ok, msg = self.load().retry(th, '~1'); self.assertFalse(ok); self.assertIn('déjà fermée', msg); self.assertEqual(th.a['tags'], before); self.assertEqual(th.calls, [])
+
+    def test_retry_rejects_bad_id_and_warns_when_not_assigned(self):
+        m = self.load(); self.assertFalse(m.retry(StatefulTH('x'), 'abc')[0])
+        ok, msg = m.retry(StatefulTH('x', assignee=None), '~1', 'svc-llm@soc-poc.local'); self.assertTrue(ok); self.assertIn('ATTENTION', msg)
+
+    def test_retry_script_uses_production_client_only(self):
+        src = open(os.path.join(os.path.dirname(__file__), '..', 'scripts', 'autoclose_retry.py')).read()
+        self.assertIn('TheHiveClient', src); self.assertNotIn('AutoCloseClient', src)
+
+
+class ReportSections(Base):
+    def test_four_sections_last_state_and_legacy_lines(self):
+        h, th, t, closer = make(self.tmp)
+        job(closer, th, Boom(RuntimeError('x')), FakeLLM(FP))                                                              # error puis ...
+        lines = h.lines(); legacy = {'thehive_alert': '~9', 'rule_id': '100122', 'action': 'none', 'reason_not_closed': 'invalid_output', 'invalid_reason': 'LLM unavailable: ollama timeout',
+                                     'raw_verdict': 'needs_review', 'raw_confidence': 'low', 'final_verdict': 'needs_review', 'final_confidence': 'low', 'epoch': 1.0, 'valid': False,
+                                     'injection': {'suspected': False}, 'legitimacy_markers': []}
+        run = {'thehive_alert': '~7', 'status': 'running', 'action': 'none', 'epoch': 2.0}
+        with open(h.cfg.journal, 'w') as f:
+            for l in lines + [legacy, run]: f.write(json.dumps(l) + '\n')
+        out = subprocess.run([sys.executable, os.path.join(os.path.dirname(__file__), '..', 'scripts', 'autoclose_report.py'), h.cfg.journal], capture_output=True, text=True).stdout
+        for frag in ('CLÔTURÉES AUTONOMES : 0', 'LAISSÉES OUVERTES : 0', 'ÉCHECS', 'EN COURS', 'EN ATTENTE', 'llm_unavailable', 'indexer_error' if False else 'exception', '1/3', 'nouvel essai prévu'):
+            self.assertIn(frag, out)
+        self.assertIn('ÉCHECS (traitement non abouti, à relancer : scripts/autoclose_retry.py) : 2', out); self.assertIn('EN COURS (dernière ligne = running ; reste affiché si le service a redémarré en plein traitement) : 1', out)
 
 
 if __name__ == '__main__':
