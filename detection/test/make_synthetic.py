@@ -42,4 +42,17 @@ for sev in ['INFORMATION', 'WARNING']:
     variant(D, f'syn-100114-5013-{sev.lower()}', f"5013 (Tamper Protection), sévérité {sev}", _system={'eventID': '5013', 'severityValue': sev})
 # --- 100104 : événement #19 réel, parent explorer.exe (masque 92027 levé) : natives 92007-92015 atteignables
 variant('100104-defender-protection-disabled.json', 'syn-100104-parent-explorer', "parent explorer.exe : 92027 ne masque plus", parentImage=f'C:{B}Windows{B}explorer.exe', parentCommandLine=f'C:{B}Windows{B}explorer.exe')
+# --- phase 2C : règles de découverte 100120-100122 (bases : événements réels du 26/09)
+si = '100120-system-info-discovery-systeminfo.json'
+variant(si, 'syn-100120-direct-powershell-parent', "systeminfo lancé directement depuis PowerShell (pas de cmd /c) : 61603 sans 92032", parentImage=f'C:{B}Windows{B}System32{B}WindowsPowerShell{B}v1.0{B}powershell.exe', parentCommandLine='powershell.exe')
+variant(si, 'syn-100120-NEG-hostname', "hostname.exe : ne doit pas déclencher 100120", originalFileName='hostname.exe', image=f'C:{B}Windows{B}System32{B}HOSTNAME.EXE', commandLine='hostname')
+nu = '100121-local-account-net-user.json'
+variant(nu, 'syn-100121-NEG-net-user-add', "net user /add (création de compte, T1136) : pas de l'énumération", commandLine='net  user lab Passw0rd! /add')
+variant(nu, 'syn-100121-NEG-net-user-domain', "net user /domain (T1087.002, hors local)", commandLine='net  user /domain')
+variant(nu, 'syn-100121-NEG-net-localgroup-add', "net localgroup <groupe> <compte> /add (modification, pas énumération)", commandLine='net  localgroup Administrators lab /add')
+variant(nu, 'syn-100121-net1-direct', "net1.exe lancé directement par cmd (évasion de net.exe) : doit déclencher", originalFileName='net1.exe', image=f'C:{B}Windows{B}System32{B}net1.exe', commandLine=f'C:{B}WINDOWS{B}system32{B}net1  user')
+ic = '100122-network-config-ipconfig-all.json'
+variant(ic, 'syn-100122-ipconfig-parent-powershell', "ipconfig /all lancé depuis PowerShell : 61603", parentImage=f'C:{B}Windows{B}System32{B}WindowsPowerShell{B}v1.0{B}powershell.exe', parentCommandLine='powershell.exe')
+variant(ic, 'syn-100122-NEG-ipconfig-bare', "ipconfig sans argument : ne doit pas déclencher (choix : trop courant)", commandLine='ipconfig')
+variant('100122-network-config-arp-a.json', 'syn-100122-NEG-arp-set', "arp -s (modification de la table ARP) : ne doit pas déclencher", commandLine='arp  -s 192.168.0.9 00-aa-00-62-c6-09')
 print('synthétiques :', sorted(os.listdir(OUT)))

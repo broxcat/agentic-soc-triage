@@ -1,0 +1,90 @@
+{
+  "agent": {
+    "ip": "100.75.215.91",
+    "name": "win11-lab01",
+    "id": "002"
+  },
+  "manager": {
+    "name": "wazuh.manager"
+  },
+  "data": {
+    "win": {
+      "eventdata": {
+        "originalFileName": "net1.exe",
+        "image": "C:\\\\Windows\\\\System32\\\\net1.exe",
+        "product": "Microsoft® Windows® Operating System",
+        "parentProcessGuid": "{7caaa456-ab1f-6ab7-f504-000000002200}",
+        "description": "Net Command",
+        "logonGuid": "{7caaa456-9af9-6ab7-90d2-060000000000}",
+        "parentCommandLine": "net  config",
+        "processGuid": "{7caaa456-ab1f-6ab7-f604-000000002200}",
+        "logonId": "0x6d290",
+        "parentProcessId": "19588",
+        "processId": "21204",
+        "currentDirectory": "C:\\\\Users\\\\brokcat\\\\AppData\\\\Local\\\\Temp\\\\",
+        "utcTime": "2026-09-26 11:23:11.077",
+        "hashes": "MD5=158DB954503C803C0840DD424FB608F8,SHA256=8489DB35375D890314EB8F7CD9E0CBD3866475F4E252865F00F649B0A02FD757,IMPHASH=98A56655C7E54BCE7F55B3F01AB5B07E",
+        "parentImage": "C:\\\\Windows\\\\System32\\\\net.exe",
+        "company": "Microsoft Corporation",
+        "commandLine": "C:\\\\WINDOWS\\\\system32\\\\net1  config",
+        "integrityLevel": "Medium",
+        "fileVersion": "10.0.26100.7019 (WinBuild.160101.0800)",
+        "user": "DESKTOP-C7MR45U\\\\brokcat",
+        "terminalSessionId": "1",
+        "parentUser": "DESKTOP-C7MR45U\\\\brokcat"
+      },
+      "system": {
+        "eventID": "1",
+        "keywords": "0x8000000000000000",
+        "providerGuid": "{5770385f-c22a-43e0-bf4c-06f5698ffbd9}",
+        "level": "4",
+        "channel": "Microsoft-Windows-Sysmon/Operational",
+        "opcode": "0",
+        "message": "\"Process Create:\r\nRuleName: -\r\nUtcTime: 2026-09-26 11:23:11.077\r\nProcessGuid: {7caaa456-ab1f-6ab7-f604-000000002200}\r\nProcessId: 21204\r\nImage: C:\\Windows\\System32\\net1.exe\r\nFileVersion: 10.0.26100.7019 (WinBuild.160101.0800)\r\nDescription: Net Command\r\nProduct: Microsoft® Windows® Operating System\r\nCompany: Microsoft Corporation\r\nOriginalFileName: net1.exe\r\nCommandLine: C:\\WINDOWS\\system32\\net1  config\r\nCurrentDirectory: C:\\Users\\brokcat\\AppData\\Local\\Temp\\\r\nUser: DESKTOP-C7MR45U\\brokcat\r\nLogonGuid: {7caaa456-9af9-6ab7-90d2-060000000000}\r\nLogonId: 0x6D290\r\nTerminalSessionId: 1\r\nIntegrityLevel: Medium\r\nHashes: MD5=158DB954503C803C0840DD424FB608F8,SHA256=8489DB35375D890314EB8F7CD9E0CBD3866475F4E252865F00F649B0A02FD757,IMPHASH=98A56655C7E54BCE7F55B3F01AB5B07E\r\nParentProcessGuid: {7caaa456-ab1f-6ab7-f504-000000002200}\r\nParentProcessId: 19588\r\nParentImage: C:\\Windows\\System32\\net.exe\r\nParentCommandLine: net  config\r\nParentUser: DESKTOP-C7MR45U\\brokcat\"",
+        "version": "5",
+        "systemTime": "2026-09-26T11:23:11.0828764Z",
+        "eventRecordID": "43869",
+        "threadID": "6284",
+        "computer": "DESKTOP-C7MR45U",
+        "task": "1",
+        "processID": "5296",
+        "severityValue": "INFORMATION",
+        "providerName": "Microsoft-Windows-Sysmon"
+      }
+    }
+  },
+  "rule": {
+    "firedtimes": 8,
+    "mail": false,
+    "level": 3,
+    "description": "Discovery activity executed",
+    "groups": [
+      "sysmon",
+      "sysmon_eid1_detections",
+      "windows"
+    ],
+    "mitre": {
+      "technique": [
+        "Account Discovery"
+      ],
+      "id": [
+        "T1087"
+      ],
+      "tactic": [
+        "Discovery"
+      ]
+    },
+    "id": "92031"
+  },
+  "decoder": {
+    "name": "windows_eventchannel"
+  },
+  "input": {
+    "type": "log"
+  },
+  "@timestamp": "2026-09-26T11:23:15.461Z",
+  "location": "EventChannel",
+  "id": "1790421795.1590658",
+  "timestamp": "2026-09-26T11:23:15.461+0000",
+  "_note_corpus": "Alerte réelle capturée le 2026-09-26 (11:23:15Z) sur win11-lab01 via l'index wazuh-alerts-* ; règle NATIVE déjà déclenchée : 92031 (niveau 3). Champs : originalFileName=net1.exe, image=C:\\\\Windows\\\\System32\\\\net1.exe, commandLine=C:\\\\WINDOWS\\\\system32\\\\net1  config, parentImage=C:\\\\Windows\\\\System32\\\\net.exe."
+}

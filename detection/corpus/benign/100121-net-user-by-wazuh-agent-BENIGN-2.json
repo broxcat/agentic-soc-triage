@@ -1,0 +1,90 @@
+{
+  "agent": {
+    "ip": "192.168.0.101",
+    "name": "win11-lab01",
+    "id": "002"
+  },
+  "manager": {
+    "name": "wazuh.manager"
+  },
+  "data": {
+    "win": {
+      "eventdata": {
+        "originalFileName": "net.exe",
+        "image": "C:\\\\Windows\\\\SysWOW64\\\\net.exe",
+        "product": "Microsoft® Windows® Operating System",
+        "parentProcessGuid": "{7caaa456-a866-6ab7-2f04-000000002200}",
+        "description": "Net Command",
+        "logonGuid": "{7caaa456-9af7-6ab7-e703-000000000000}",
+        "parentCommandLine": "\\\"C:\\\\Program Files (x86)\\\\ossec-agent\\\\wazuh-agent.exe\\\"",
+        "processGuid": "{7caaa456-a870-6ab7-4704-000000002200}",
+        "logonId": "0x3e7",
+        "parentProcessId": "18804",
+        "processId": "21636",
+        "currentDirectory": "C:\\\\Program Files (x86)\\\\ossec-agent\\\\",
+        "utcTime": "2026-09-26 11:11:44.045",
+        "hashes": "MD5=D4E7A009D386934803364C2D69ED465B,SHA256=E7A3A04DB13F7D5E65DB45DBED99B80C9AD9907BEEBA3416E2E5428E1EFB791E,IMPHASH=559D4014B9861D37E317DED7FD6BC691",
+        "parentImage": "C:\\\\Program Files (x86)\\\\ossec-agent\\\\wazuh-agent.exe",
+        "company": "Microsoft Corporation",
+        "commandLine": "net user",
+        "integrityLevel": "System",
+        "fileVersion": "10.0.26100.7019 (WinBuild.160101.0800)",
+        "user": "NT AUTHORITY\\\\SYSTEM",
+        "terminalSessionId": "0",
+        "parentUser": "NT AUTHORITY\\\\SYSTEM"
+      },
+      "system": {
+        "eventID": "1",
+        "keywords": "0x8000000000000000",
+        "providerGuid": "{5770385f-c22a-43e0-bf4c-06f5698ffbd9}",
+        "level": "4",
+        "channel": "Microsoft-Windows-Sysmon/Operational",
+        "opcode": "0",
+        "message": "\"Process Create:\r\nRuleName: -\r\nUtcTime: 2026-09-26 11:11:44.045\r\nProcessGuid: {7caaa456-a870-6ab7-4704-000000002200}\r\nProcessId: 21636\r\nImage: C:\\Windows\\SysWOW64\\net.exe\r\nFileVersion: 10.0.26100.7019 (WinBuild.160101.0800)\r\nDescription: Net Command\r\nProduct: Microsoft® Windows® Operating System\r\nCompany: Microsoft Corporation\r\nOriginalFileName: net.exe\r\nCommandLine: net user\r\nCurrentDirectory: C:\\Program Files (x86)\\ossec-agent\\\r\nUser: NT AUTHORITY\\SYSTEM\r\nLogonGuid: {7caaa456-9af7-6ab7-e703-000000000000}\r\nLogonId: 0x3E7\r\nTerminalSessionId: 0\r\nIntegrityLevel: System\r\nHashes: MD5=D4E7A009D386934803364C2D69ED465B,SHA256=E7A3A04DB13F7D5E65DB45DBED99B80C9AD9907BEEBA3416E2E5428E1EFB791E,IMPHASH=559D4014B9861D37E317DED7FD6BC691\r\nParentProcessGuid: {7caaa456-a866-6ab7-2f04-000000002200}\r\nParentProcessId: 18804\r\nParentImage: C:\\Program Files (x86)\\ossec-agent\\wazuh-agent.exe\r\nParentCommandLine: \"C:\\Program Files (x86)\\ossec-agent\\wazuh-agent.exe\"\r\nParentUser: NT AUTHORITY\\SYSTEM\"",
+        "version": "5",
+        "systemTime": "2026-09-26T11:11:44.0522502Z",
+        "eventRecordID": "43530",
+        "threadID": "6284",
+        "computer": "DESKTOP-C7MR45U",
+        "task": "1",
+        "processID": "5296",
+        "severityValue": "INFORMATION",
+        "providerName": "Microsoft-Windows-Sysmon"
+      }
+    }
+  },
+  "rule": {
+    "firedtimes": 1,
+    "mail": false,
+    "level": 3,
+    "description": "Discovery activity executed",
+    "groups": [
+      "sysmon",
+      "sysmon_eid1_detections",
+      "windows"
+    ],
+    "mitre": {
+      "technique": [
+        "Account Discovery"
+      ],
+      "id": [
+        "T1087"
+      ],
+      "tactic": [
+        "Discovery"
+      ]
+    },
+    "id": "92031"
+  },
+  "decoder": {
+    "name": "windows_eventchannel"
+  },
+  "input": {
+    "type": "log"
+  },
+  "@timestamp": "2026-09-26T11:11:53.243Z",
+  "location": "EventChannel",
+  "id": "1790421113.663198",
+  "timestamp": "2026-09-26T11:11:53.243+0000",
+  "_note_corpus": "Alerte réelle capturée le 2026-09-26 (11:11:53Z) sur win11-lab01 via l'index wazuh-alerts-* ; règle NATIVE déjà déclenchée : 92031 (niveau 3). Champs : originalFileName=net.exe, image=C:\\\\Windows\\\\SysWOW64\\\\net.exe, commandLine=net user, parentImage=C:\\\\Program Files (x86)\\\\ossec-agent\\\\wazuh-agent.exe."
+}

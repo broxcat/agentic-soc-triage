@@ -1,0 +1,93 @@
+{
+  "agent": {
+    "ip": "100.75.215.91",
+    "name": "win11-lab01",
+    "id": "002"
+  },
+  "manager": {
+    "name": "wazuh.manager"
+  },
+  "data": {
+    "win": {
+      "eventdata": {
+        "originalFileName": "ipconfig.exe",
+        "image": "C:\\\\Windows\\\\System32\\\\ipconfig.exe",
+        "product": "Microsoft® Windows® Operating System",
+        "parentProcessGuid": "{7caaa456-ab1e-6ab7-ee04-000000002200}",
+        "description": "IP Configuration Utility",
+        "logonGuid": "{7caaa456-9af9-6ab7-90d2-060000000000}",
+        "parentCommandLine": "\\\"cmd.exe\\\" /c ipconfig /all &amp; netsh interface show interface &amp; arp -a &amp; nbtstat -n &amp; net config",
+        "processGuid": "{7caaa456-ab1e-6ab7-f004-000000002200}",
+        "logonId": "0x6d290",
+        "parentProcessId": "12164",
+        "processId": "21400",
+        "currentDirectory": "C:\\\\Users\\\\brokcat\\\\AppData\\\\Local\\\\Temp\\\\",
+        "utcTime": "2026-09-26 11:23:10.836",
+        "hashes": "MD5=2C07CF0E4E78935A8904EC6320E4677D,SHA256=8A013C65FF778CF8341CD0B3404F6E323C5FF91B5059AC47F3BFE2CD6208F6A1,IMPHASH=AC1E61EA9B679DC4FA60D111B674230D",
+        "parentImage": "C:\\\\Windows\\\\System32\\\\cmd.exe",
+        "company": "Microsoft Corporation",
+        "commandLine": "ipconfig",
+        "integrityLevel": "Medium",
+        "fileVersion": "10.0.26100.9278 (WinBuild.160101.0800)",
+        "user": "DESKTOP-C7MR45U\\\\brokcat",
+        "terminalSessionId": "1",
+        "parentUser": "DESKTOP-C7MR45U\\\\brokcat"
+      },
+      "system": {
+        "eventID": "1",
+        "keywords": "0x8000000000000000",
+        "providerGuid": "{5770385f-c22a-43e0-bf4c-06f5698ffbd9}",
+        "level": "4",
+        "channel": "Microsoft-Windows-Sysmon/Operational",
+        "opcode": "0",
+        "message": "\"Process Create:\r\nRuleName: -\r\nUtcTime: 2026-09-26 11:23:10.836\r\nProcessGuid: {7caaa456-ab1e-6ab7-f004-000000002200}\r\nProcessId: 21400\r\nImage: C:\\Windows\\System32\\ipconfig.exe\r\nFileVersion: 10.0.26100.9278 (WinBuild.160101.0800)\r\nDescription: IP Configuration Utility\r\nProduct: Microsoft® Windows® Operating System\r\nCompany: Microsoft Corporation\r\nOriginalFileName: ipconfig.exe\r\nCommandLine: ipconfig  /all \r\nCurrentDirectory: C:\\Users\\brokcat\\AppData\\Local\\Temp\\\r\nUser: DESKTOP-C7MR45U\\brokcat\r\nLogonGuid: {7caaa456-9af9-6ab7-90d2-060000000000}\r\nLogonId: 0x6D290\r\nTerminalSessionId: 1\r\nIntegrityLevel: Medium\r\nHashes: MD5=2C07CF0E4E78935A8904EC6320E4677D,SHA256=8A013C65FF778CF8341CD0B3404F6E323C5FF91B5059AC47F3BFE2CD6208F6A1,IMPHASH=AC1E61EA9B679DC4FA60D111B674230D\r\nParentProcessGuid: {7caaa456-ab1e-6ab7-ee04-000000002200}\r\nParentProcessId: 12164\r\nParentImage: C:\\Windows\\System32\\cmd.exe\r\nParentCommandLine: \"cmd.exe\" /c ipconfig /all & netsh interface show interface & arp -a & nbtstat -n & net config\r\nParentUser: DESKTOP-C7MR45U\\brokcat\"",
+        "version": "5",
+        "systemTime": "2026-09-26T11:23:10.8439719Z",
+        "eventRecordID": "43863",
+        "threadID": "6284",
+        "computer": "DESKTOP-C7MR45U",
+        "task": "1",
+        "processID": "5296",
+        "severityValue": "INFORMATION",
+        "providerName": "Microsoft-Windows-Sysmon"
+      }
+    }
+  },
+  "rule": {
+    "firedtimes": 7,
+    "mail": false,
+    "level": 3,
+    "description": "Suspicious Windows cmd shell execution",
+    "groups": [
+      "sysmon",
+      "sysmon_eid1_detections",
+      "windows"
+    ],
+    "mitre": {
+      "technique": [
+        "Account Discovery",
+        "Windows Command Shell"
+      ],
+      "id": [
+        "T1087",
+        "T1059.003"
+      ],
+      "tactic": [
+        "Discovery",
+        "Execution"
+      ]
+    },
+    "id": "92032"
+  },
+  "decoder": {
+    "name": "windows_eventchannel"
+  },
+  "input": {
+    "type": "log"
+  },
+  "@timestamp": "2026-09-26T11:23:15.375Z",
+  "location": "EventChannel",
+  "id": "1790421795.1567568",
+  "timestamp": "2026-09-26T11:23:15.375+0000",
+  "_note_corpus": "SYNTHETIQUE (derive de 100122-network-config-ipconfig-all.json) : ipconfig sans argument : ne doit pas déclencher (choix : trop courant)"
+}

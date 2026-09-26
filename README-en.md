@@ -18,7 +18,7 @@ concrete verification steps. **The agent proposes, the human disposes**: it neve
 | Phase | Content | Status |
 |---|---|---|
 | **1 — Infrastructure** | Wazuh (single node), TheHive 5, Shuffle SOAR in Docker Compose; TLS, service accounts, network filtering (`DOCKER-USER`), health checks | done |
-| **2A — Detection engineering** | Windows 11 agent + Sysmon, 15 custom Wazuh rules (`100100`–`100114`), Defender channel, Atomic Red Team as trigger, replayable regression corpus, Wazuh → Shuffle → TheHive chain | done |
+| **2A — Detection engineering** | Windows 11 agent + Sysmon, 15 custom Wazuh rules (`100100`–`100114`) + 3 low-severity discovery rules (`100120`–`100122`), Defender channel, Atomic Red Team as trigger, replayable regression corpus, Wazuh → Shuffle → TheHive chain | done |
 | **2B — Triage agent** | Python service + local LLM (Ollama): context enrichment from the Wazuh indexer, strict JSON verdict, deterministic guard-rails in code, audit log | in progress (evaluation phase) |
 
 ```mermaid

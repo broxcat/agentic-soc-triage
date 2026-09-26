@@ -19,7 +19,7 @@ ne lance aucune action de réponse.
 | Phase | Contenu | État |
 |---|---|---|
 | **1 — Infrastructure** | Wazuh (single-node), TheHive 5, Shuffle SOAR en Docker Compose ; TLS, comptes de service, filtrage réseau (`DOCKER-USER`), contrôles de santé | terminée |
-| **2A — Detection engineering** | Agent Windows 11 + Sysmon, 15 règles Wazuh personnalisées (`100100`–`100114`), canal Defender, Atomic Red Team comme déclencheur, corpus de rejeu et tests de non-régression, chaîne Wazuh → Shuffle → TheHive | terminée |
+| **2A — Detection engineering** | Agent Windows 11 + Sysmon, 15 règles Wazuh personnalisées (`100100`–`100114`) + 3 règles de découverte de faible sévérité (`100120`–`100122`), canal Defender, Atomic Red Team comme déclencheur, corpus de rejeu et tests de non-régression, chaîne Wazuh → Shuffle → TheHive | terminée |
 | **2B — Agent de triage** | Service Python + LLM local (Ollama) : enrichissement depuis l'indexer Wazuh, verdict JSON strict, garde-fous déterministes en code, journal d'audit | en cours (phase d'évaluation) |
 
 ```mermaid

@@ -1,5 +1,5 @@
 <!--
-  SOC AI Agentic - Phase 2A : 15 règles (IDs 100100 à 100109 : détections ; 100110 à 100114 : verdict Defender).
+  SOC AI Agentic - Phase 2A : 15 règles (IDs 100100 à 100109 : détections ; 100110 à 100114 : verdict Defender) ; phase 2C : 3 règles de découverte de faible sévérité (100120 à 100122).
   Écrites sur des événements réels capturés (detection/corpus/), testées dans le bac à sable (detection/test/logtest.sh).
   Documentation, faux positifs et limites : detection/README.md et docs/upstream-notes.md.
 
@@ -220,6 +220,62 @@
       <id>T1562.001</id>
     </mitre>
     <group>defender_verdict,defense_evasion,</group>
+  </rule>
+
+  <!-- ===== Phase 2C : règles de DÉCOUVERTE de faible sévérité (niveaux 3 à 5), pour tester le triage IA sur du bruit. Événements réels : detection/corpus/1001{20,21,22}-*.json ===== -->
+
+  <!-- 100120 : découverte d'informations système (T1082) : systeminfo.exe. Aucune règle native ne cite systeminfo (seuls `net config workstation` 92080 et WMI 5857 92654 existent).
+       Événement réel (atomique T1082 n°1, 26/09 11:23Z) : originalFileName=sysinfo.exe, image=C:\\Windows\\System32\\systeminfo.exe, commandLine=systeminfo, parent cmd.exe /c ;
+       native déclenchée : 92032 (niv. 3, « Suspicious Windows cmd shell execution », générique : tout fils d'un cmd /c). Attachée à 61603 (lancement direct) ET 92032 (piège du masquage).
+       Le second élément de l'atomique (reg query ...\\Services\\Disk\\Enum) n'a produit aucune alerte : NON couvert.
+       FP : inventaire et support (SCCM/Intune, GLPI/OCS, scripts de dépannage, agents de supervision) et administrateurs ; assumé : niveau 3, aucune base de référence. -->
+  <rule id="100120" level="3">
+    <if_sid>61603,92032</if_sid>
+    <field name="win.eventdata.originalFileName" type="pcre2">(?i)^sysinfo\.exe$</field>
+    <description>System information discovery: $(win.eventdata.image) executed with $(win.eventdata.commandLine)</description>
+    <mitre>
+      <id>T1082</id>
+    </mitre>
+    <group>discovery,</group>
+  </rule>
+
+  <!-- 100121 : énumération des comptes/groupes LOCAUX (T1087.001) : `net user`, `net localgroup` (atomique T1087.001 n°8, 26/09 11:23Z).
+       NATIVE DÉJÀ PRÉSENTE en niveau 3 : 92031 (« Discovery activity executed », net/net1, T1087 sans sous-technique), 92036 (net.exe sous cmd /c), 92039 (`user\s`).
+       Règle FILLE (affinage, pas un doublon à l'identique) : niveau 4, sous-technique T1087.001, seulement `user`/`localgroup` SANS /add /delete /domain
+       (création de compte = 92040/100108 ; /domain = T1087.002). Events réels : net.exe `net  user` (92036), `net  localgroup "Users"`, `net  localgroup` ; net1.exe enfant de net.exe (92031).
+       Déduplication : `net` lance `net1` ; le fils net1.exe (parent net.exe) est EXCLU, seul net.exe alerte ; un net1.exe lancé directement (évasion) alerte.
+       Attachée à 61603,92031,92032,92036,92039 : le premier match diffère selon le parent (piège du masquage).
+       FP RÉEL OBSERVÉ : l'agent Wazuh lui-même lance `net user` (parent C:\\Program Files (x86)\\ossec-agent\\wazuh-agent.exe, SCA/inventaire, ~toutes les 3 h) : exclu par le parent.
+       Autres FP : scripts d'administration, supervision, audits de conformité, ouverture de session (GPO) ; assumé : niveau 4. Cas bénin : corpus/benign/100121-net-user-by-wazuh-agent-BENIGN.json. -->
+  <rule id="100121" level="4">
+    <if_sid>61603,92031,92032,92036,92039</if_sid>
+    <field name="win.eventdata.originalFileName" type="pcre2">(?i)^net1?\.exe$</field>
+    <field name="win.eventdata.commandLine" type="pcre2">(?i)^(?:\S*\\)?net1?(?:\.exe)?"?\s+(?:user|localgroup)(?:\s|$)(?!.*\/(?:add|delete|domain)\b)</field>
+    <field name="win.eventdata.parentImage" type="pcre2" negate="yes">(?i)(\\+net\.exe|\\+ossec-agent\\+wazuh-agent\.exe)$</field>
+    <description>Local account enumeration: $(win.eventdata.commandLine) run by $(win.eventdata.parentImage)</description>
+    <mitre>
+      <id>T1087.001</id>
+    </mitre>
+    <group>discovery,</group>
+  </rule>
+
+  <!-- 100122 : découverte de la configuration réseau (T1016) : `ipconfig /all`, `arp -a`, `nbtstat -n`, `net config` (atomique T1016 n°1, 26/09 11:23Z).
+       NATIVE : seul `net config` passe par 92031/92036 (niveau 3, T1087/T1059.003) ; ipconfig, arp, nbtstat n'ont AUCUNE règle spécifique (seulement 92032, générique, si le parent est cmd /c).
+       Events réels : ipconfig.exe `ipconfig  /all`, arp.exe `arp  -a`, nbtinfo.exe (OriginalFileName de nbtstat.exe) `nbtstat  -n`, net.exe `net  config` ; net1.exe fils de net.exe EXCLU (déduplication).
+       Arguments observés seulement (/all, -a, -n, config) : `ipconfig` nu n'alerte pas (trop courant). NON COUVERT : `netsh interface show interface` et `route print` (aucune alerte produite,
+       événements de niveau 0 non capturés dans l'index) ; ne pas les supposer couverts. Attache : 61603,92031,92032,92036,92039 (piège du masquage).
+       FP (assumés, niveau 3) : clients VPN/mesh au démarrage, dont TAILSCALE dans la config réseau du lab (attendu par l'exploitant, NON observé dans l'index avant cette règle : aucune règle ne les alertait ;
+       à mesurer après chargement), scripts de dépannage réseau, inventaire (SCCM, GLPI), supervision. -->
+  <rule id="100122" level="3">
+    <if_sid>61603,92031,92032,92036,92039</if_sid>
+    <field name="win.eventdata.originalFileName" type="pcre2">(?i)^(ipconfig|arp|nbtinfo|net1?)\.exe$</field>
+    <field name="win.eventdata.commandLine" type="pcre2">(?i)^(?:\S*\\)?(?:ipconfig|arp|nbtstat|net1?)(?:\.exe)?"?\s+(?:/all|-a|-n|config)(?:\s|$)</field>
+    <field name="win.eventdata.parentImage" type="pcre2" negate="yes">(?i)\\+net\.exe$</field>
+    <description>Network configuration discovery: $(win.eventdata.commandLine)</description>
+    <mitre>
+      <id>T1016</id>
+    </mitre>
+    <group>discovery,</group>
   </rule>
 
 </group>
