@@ -10,4 +10,4 @@
 
 License / Licence : [MIT](LICENSE).
 
-Detailed technical documentation (French) / Documentation technique détaillée : [docs/technical-guide-fr.md](docs/technical-guide-fr.md) · decisions log / journal des décisions : [docs/upstream-notes.md](docs/upstream-notes.md).
+Detailed technical documentation (French) / Documentation technique détaillée : [docs/technical-guide-fr.md](docs/technical-guide-fr.md) · decisions log / journal des décisions : [docs/upstream-notes.md](docs/upstream-notes.md) · [triage-agent/README.md](triage-agent/README.md) · [docs/poc-assessment.md](docs/poc-assessment.md).

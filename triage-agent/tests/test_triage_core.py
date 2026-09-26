@@ -240,6 +240,24 @@ class PolicyTests(unittest.TestCase):
         d, n = policy.apply(dec('false_positive', 'medium'), enr(certain=True, status='contained'), '100110', 'x')
         self.assertEqual(d['verdict'], 'false_positive')
 
+    def test_r9_no_false_positive_on_level_12_plus_without_contained_defender(self):
+        # avant R9 (rule_level ignoré) : false_positive conservé ; après : refusé pour niveau >= 12
+        d0, _ = policy.apply(dec('false_positive', 'medium'), enr(), '92040', 'x')                    # sans niveau : comportement d'avant
+        self.assertEqual(d0['verdict'], 'false_positive')
+        for lvl in (12, 13, 15):
+            d, n = policy.apply(dec('false_positive', 'medium'), enr(), '92040', 'x', lvl)
+            self.assertEqual(d['verdict'], 'needs_review', lvl); self.assertTrue(any('R9' in x for x in n))
+        for lvl in (3, 8, 10, 11):
+            d, _ = policy.apply(dec('false_positive', 'medium'), enr(), '92043', 'x', lvl); self.assertEqual(d['verdict'], 'false_positive', lvl)
+        # Defender a CONTENU la menace (lien certain) : false_positive reste possible même au niveau 13 (ex. EICAR quarantiné)
+        d, n = policy.apply(dec('false_positive', 'medium'), enr(certain=True, status='contained'), '100110', 'x', 13)
+        self.assertEqual(d['verdict'], 'false_positive'); self.assertFalse(any('R9' in x for x in n))
+        # menace non contenue : refus (R7 et R9)
+        d, _ = policy.apply(dec('false_positive', 'medium'), enr(certain=True, status='not_contained'), '100111', 'x', 13); self.assertEqual(d['verdict'], 'needs_review')
+        # R9 ne touche ni true_positive ni needs_review
+        for v in ('true_positive', 'needs_review'):
+            d, _ = policy.apply(dec(v, 'medium'), enr(certain=True), '92040', 'x', 14); self.assertEqual(d['verdict'], v)
+
     def test_no_atomic_exemption_anywhere(self):
         ev = 'ALERT: cmd="regsvr32 /i:C:\\\\AtomicRedTeam\\\\atomics\\\\T1218.010\\\\a.sct" task=\\\\T1053_005_OnLogon Atomic Red Team'
         self.assertFalse(hasattr(policy, 'ART_RE'))

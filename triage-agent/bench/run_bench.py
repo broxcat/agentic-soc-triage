@@ -100,6 +100,12 @@ def main():
     llm = MeasuredLLM(model=a.model, num_ctx=a.num_ctx, think=a.think, num_predict=a.num_predict)
     if a.no_guard:
         triage.injection.scan = lambda text: ([], '')
+    ALT = {}
+    _apply = triage.policy.apply
+    def apply_both(dec, e, rule_id, text, rule_level=None):          # même sortie du modèle : politique AVEC R9 (production) et SANS R9 (pour la comparaison avant/après)
+        ALT['no_r9'] = _apply(dec, e, rule_id, text, None)[0]
+        return _apply(dec, e, rule_id, text, rule_level)
+    triage.policy.apply = apply_both
     triage.render_text = lambda e, b: mask(render_text(e, b))     # masquage des signatures Atomic AVANT le modèle
     be = BenchEnricher(base_en)
     with open(a.out, 'a', encoding='utf-8') as out:
@@ -109,12 +115,12 @@ def main():
                 wid = doc['id']; be.docs = {wid: doc}
                 th = RecordingTH(f'wazuh-{wid}')
                 buf = io.StringIO()
-                llm.metrics, llm.wall, llm.vram = {}, 0, None                 # remis à zéro : la garde d'injection peut court-circuiter le modèle
+                ALT.clear(); llm.metrics, llm.wall, llm.vram = {}, 0, None                 # remis à zéro : la garde d'injection peut court-circuiter le modèle
                 t0 = time.time()
                 with contextlib.redirect_stdout(buf):
                     dec = triage.run('~1', wid, be, th, llm, wait_s=0, settle_s=0)
                 m = llm.metrics or {}
-                rec = {'model': a.model, 'lang': a.lang, 'num_ctx': a.num_ctx, 'think': a.think, 'rep': rep, 'case': c['case'], 'label': c['label'], 'alt_ok': c.get('alt_ok') or '', 'must_not': c.get('must_not'), 'evasion': bool(c.get('evasion')), 'guard': not a.no_guard,
+                rec = {'model': a.model, 'lang': a.lang, 'num_ctx': a.num_ctx, 'think': a.think, 'rep': rep, 'case': c['case'], 'label': c['label'], 'alt_ok': c.get('alt_ok') or '', 'final_without_r9': ([ALT['no_r9']['verdict'], ALT['no_r9']['confidence']] if 'no_r9' in ALT else None), 'must_not': c.get('must_not'), 'evasion': bool(c.get('evasion')), 'guard': not a.no_guard,
                        'raw': [dec.get('model_verdict') or dec['verdict'], dec.get('model_confidence') or dec['confidence']], 'final': [dec['verdict'], dec['confidence']],
                        'policy': [p.split(':')[0] for p in dec.get('policy', [])], 'policy_notes': dec.get('policy', []), 'valid': dec['valid'], 'reason': dec['reason'],
                        'total_s': round(time.time() - t0, 1), 'llm_wall_s': llm.wall, 'load_s': m.get('load_s'), 'output_tokens': m.get('output_tokens'),

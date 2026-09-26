@@ -112,7 +112,7 @@ def run(thehive_alert_id, wazuh_alert_id, enricher, thehive, llm, budget_tokens=
             audit.event('injection_suspected', patterns=hits, excerpt=excerpt, **rec)
         else:
             dec, raw, metrics, messages, nonce = analyze(text, llm)
-            dec, policy_notes = policy.apply(dec, enr, (wz.get('rule') or {}).get('id'), text)
+            dec, policy_notes = policy.apply(dec, enr, (wz.get('rule') or {}).get('id'), text, (wz.get('rule') or {}).get('level'))
     audit.event('triage_input', input_chars=len(text), enrichment=text, prompt_messages=messages, nonce=nonce, **rec)
     audit.event('triage_decision', model=getattr(llm, 'model', None), raw_output=raw, llm_metrics=metrics, verdict=dec['verdict'], confidence=dec['confidence'],
                 summary=dec['summary'], reasoning=dec.get('reasoning', ''), observables=dec.get('observables', []),

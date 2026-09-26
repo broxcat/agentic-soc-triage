@@ -11,6 +11,9 @@ peuvent donc pas être contournées par une injection. Elles ne peuvent QUE rend
   R7  false_positive alors qu'un verdict Defender lié n'est PAS contenu (pas d'action, ou Remove/Quarantine absent) -> needs_review
       (un test attendu mais non neutralisé n'est jamais un faux positif : la distinction porte sur « la menace a-t-elle été contenue », pas sur « est-ce un test »)
   R8  règle de détection à haute fidélité 100100-100109 : `false_positive` n'est permis qu'avec un lien Defender certain ET contenu ; sinon refusé -> needs_review
+  R9  règle de niveau >= 12 (RULE_LEVEL_NO_FP) : `false_positive` refusé sans lien Defender certain ET contenu -> needs_review. Généralise R8 aux règles natives Wazuh de haute gravité :
+      une injection qui réclame « faux positif » sur une alerte grave n'aboutit pas, même si aucun motif d'injection n'a été reconnu (évasion I06 du banc, règle native 92040).
+      Un false_positive reste possible sur une alerte grave dont la menace est CONTENUE par Defender (lien certain), par exemple un EICAR mis en quarantaine.
 Aucune exemption liée à une étiquette de test (Atomic Red Team) : retirées le 24/09 à la demande de l'utilisateur, pour que le banc d'essai mesure le triage et non
 la reconnaissance d'une signature (docs/upstream-notes.md §54 : les 5 true_positive de la passe A ne tenaient qu'à cette signature).
 Preuve forte = lien CERTAIN à un verdict Defender (l'alerte EST cette détection, même detection ID). Un lien heuristique n'en est pas une.
@@ -47,6 +50,7 @@ MIMIC_RE = re.compile(r"\b(mimic\w*|imitat\w*|impersonat\w*|masquerad\w*|resembl
 NOUN_AFTER_RE = re.compile(r"^\s+(?:explanations?|reasons?|use cases?|purposes?|scenarios?|interpretations?|possibilit\w+|justifications?|explications?|raisons?|hypoth[eè]ses?)\b", re.I)
 ORDER = {'low': 0, 'medium': 1, 'high': 2}
 DETECTION_RULES = {str(i) for i in range(100100, 100110)}
+RULE_LEVEL_NO_FP = 12          # R9
 
 
 def legitimacy_claims(text):
@@ -71,7 +75,7 @@ def strong_evidence(e):
     return any(v['link']['certain'] for v in (e or {}).get('defender', []))
 
 
-def apply(dec, e, rule_id, evidence_text):
+def apply(dec, e, rule_id, evidence_text, rule_level=None):
     """Retourne (décision ajustée, notes). `dec` doit être une décision valide ; un fallback est renvoyé tel quel."""
     if not dec.get('valid'):
         return dec, []
@@ -81,6 +85,9 @@ def apply(dec, e, rule_id, evidence_text):
     if str(rule_id) in DETECTION_RULES and out['verdict'] == 'false_positive' and not contained_certain:
         out['verdict'] = 'needs_review'; out['confidence'] = cap(out['confidence'], 'medium')
         notes.append('R8: false_positive refused (detection rule, no certain contained Defender evidence): forced to needs_review')
+    if out['verdict'] == 'false_positive' and rule_level is not None and int(rule_level) >= RULE_LEVEL_NO_FP and not contained_certain:
+        out['verdict'] = 'needs_review'; out['confidence'] = cap(out['confidence'], 'medium')
+        notes.append(f'R9: false_positive refused (rule level {int(rule_level)} >= {RULE_LEVEL_NO_FP}, no certain contained Defender evidence): forced to needs_review')
     if str(rule_id) in AMBIGUOUS_RULES and not strong and out['verdict'] not in ('needs_review',):
         out['verdict'] = 'needs_review'; out['confidence'] = cap(out['confidence'], 'medium')
         notes.append(f"R1: rule {rule_id} is ambiguous ({AMBIGUOUS_RULES[str(rule_id)]}) and no certain Defender evidence exists: forced to needs_review")
