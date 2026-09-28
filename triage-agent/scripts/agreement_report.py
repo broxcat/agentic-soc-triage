@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 """Rapport d'accord agent / humain (lecture seule). Convention de validation humaine : après examen, l'analyste ajoute UN tag `human-verdict:true_positive`, `human-verdict:false_positive`
-ou `human-verdict:needs_review` à l'alerte TheHive (en plus de sa procédure de clôture habituelle). Ce script compare ce tag au verdict proposé (`ai-triage:verdict=`), par confiance.
+ou `human-verdict:needs_review` à l'alerte TheHive (en plus de sa procédure de clôture habituelle). Ce script compare ce tag au verdict proposé (`ai-triage:verdict=`), par confiance ET par
+verdict proposé. Objectif double : (a) mesurer la vraie qualité de l'agent contre le jugement d'un analyste, sur des alertes réelles ; (b) chaque alerte étiquetée est un exemple de vérité
+terrain de plus pour une évaluation ou un fine-tuning futurs (aujourd'hui insuffisants : voir docs/upstream-notes.md §65-66).
 Usage (depuis un conteneur de soc_backbone, clé svc-llm) :
   docker run --rm --network soc_backbone -e THEHIVE_API_KEY_LLM -v "$PWD/triage-agent/scripts:/s:ro" python:3.12.14-slim-bookworm python /s/agreement_report.py
 Aucune écriture, aucune clôture : le script ne fait que lister les alertes."""
@@ -31,9 +33,14 @@ print('verdicts proposés :', dict(Counter(r[0] for r in triaged)))
 if judged:
     same = sum(r[0] == r[2] for r in judged)
     print(f'accord agent/humain : {same}/{len(judged)} ({100 * same / len(judged):.0f} %)')
+    print('par confiance affichée :')
     for conf in ('high', 'medium', 'low'):
         c = [r for r in judged if r[1] == conf]
-        if c: print(f'  confiance {conf:6}: {sum(r[0] == r[2] for r in c)}/{len(c)} en accord')
+        if c: print(f'  {conf:6}: {sum(r[0] == r[2] for r in c)}/{len(c)} en accord')
+    print('par verdict proposé :')
+    for v in ('true_positive', 'false_positive', 'needs_review'):
+        c = [r for r in judged if r[0] == v]
+        if c: print(f'  {v:14}: {sum(r[0] == r[2] for r in c)}/{len(c)} en accord (l\'humain a confirmé ce verdict)')
     print('matrice (proposé -> humain) :', dict(Counter((r[0], r[2]) for r in judged)))
 else:
     print('aucune alerte validée par un humain pour l\'instant (tag human-verdict:<verdict> à ajouter par l\'analyste).')

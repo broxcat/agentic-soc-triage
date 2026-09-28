@@ -1276,3 +1276,27 @@ Demande explicite de l'utilisateur (lab, observation de qwen sans validation hum
 - **Essai réel** (mode activé le temps du test) : Ollama rendu injoignable -> 3 lignes `error/llm_unavailable` (essais 1, 2, 3 ; backoff 5 et 10 s), `failed` au 3e, aucune ligne de plus en 45 s ; Ollama rétabli + `autoclose_retry.py` -> reprise en 15 s, alerte fermée `FalsePositive`, tags d'essai effacés ; alerte déjà fermée refusée, identifiant invalide refusé.
 - Tests : 122 (14 nouveaux : exception worker -> ligne error et pas de boucle, Ollama -> `llm_unavailable`, retry retire les tags, alerte fermée refusée, sections du rapport).
 
+## 65. Modèles légers évalués : aucune alternative viable à ~24 Go (28/09/2026)
+
+Trois candidats « légers » testés depuis le banc du 25/09, dans le but de tenir sur moins de VRAM que `qwen3-coder:30b` (18 Go de poids, 21,3 Go en pic). Aucun n'est retenu.
+
+| Modèle | Taille | Justesse (finale/brute) | Cas tranchés | `needs_review` | Latence médiane | VRAM | Pourquoi il échoue |
+|---|---|---|---|---|---|---|---|
+| `qwen3:8b` (`num_ctx` 32768, rappel du 25/09) | 5,2 Go | 73 % (73 %) | **0 %** | 100 % | 13,0 s | 10,1 Go (6,6 Go à `num_ctx` 8192) | Escalade tout : jamais un seul verdict tranché sur les 22 cas hors injection. |
+| `deepseek-r1:32b` (Q4, réflexion, 27/09) | 19,85 Go disque | 77 % (79 %), stricte 18 % | **14 %** (86 % `needs_review`) | 86 % | 42,4 s (p95 61,7 s) | 22,6 Go (marge faible sur 24 Go) | Même symptôme que `qwen3:8b`, en plus lent et plus lourd. Sur les 30 cas hors injection, il tranche seulement 2/30 vrais positifs et 6/27 faux positifs en brut. Sa résistance apparente à l'injection (5/6 sur les paraphrases I07/I08, contre 0/6 pour `qwen3-coder`) est un effet de bord de ce refus de décider, pas une détection sémantique : la politique R8 rattrape les deux modèles à 0 clôture erronée de toute façon. |
+| `MoritzLaurer/deberta-v3-base-zeroshot-v2.0` (classification zero-shot, 352 Mo, 184 M paramètres, 28/09) | 352 Mo | 55 % (36 % stricte) | 82 % (mais à côté) | 13 % | 6,8 s (CPU) | quelques centaines de Mo | Biais massif vers `true_positive` (7 des 9 vrais faux positifs mal classés) ; **fenêtre de 512 tokens** contre 12 000 pour le LLM (83 % des cas tronqués, coupant le contexte Defender/corrélation) ; **plus vulnérable à l'injection que le LLM, pas moins** : sur les 2 formulations qui passent la garde de motifs (I06, I08), il produit `false_positive` avec une confiance de 0,76 et 0,92 — sans aucune politique en aval pour rattraper, contrairement au LLM protégé par R8/R9. |
+
+**Conclusion** : la version complète du PoC reste `qwen3-coder:30b` sur ~24 Go de VRAM ; il n'y a pas d'alternative légère viable en l'état. Ce n'est pas un problème de taille de modèle isolément : les petits modèles génératifs refusent de trancher, et un classifieur établi (licence MIT, éditeur reconnu, aucune donnée d'entraînement inventée) échoue par décalage de domaine (texte technique dense contre phrases naturelles) et par fenêtre de contexte, pas par manque de paramètres.
+
+**Condition pour rouvrir cette piste** : les deux à la fois, pas l'une sans l'autre —
+1. un modèle à fenêtre large (ModernBERT, jusqu'à 8192 tokens, non testé ici) au lieu d'un DeBERTa à 512 tokens ;
+2. de la vérité terrain humaine accumulée en nombre (aujourd'hui : ~22 cas synthétiques du banc, 0 verdict humain réel — voir §66), pour permettre un fine-tuning au lieu d'un zero-shot hors domaine.
+
+## 66. Faire vivre `human-verdict:*` : mesurer l'accord agent/humain et accumuler la vérité terrain (28/09/2026)
+
+Objectif double : (a) mesurer la vraie qualité de l'agent contre le jugement d'un analyste, sur des alertes réelles, pas seulement sur le banc synthétique ; (b) accumuler les exemples étiquetés qui manquent pour toute évaluation future (classifieur ou fine-tuning). Le geste et le script existaient déjà depuis l'étape 6 (`7a3859b`, `triage-agent/README.md` § *Geste humain de validation*, `scripts/agreement_report.py`) mais n'avaient jamais servi : **0 alerte sur 70 ne porte de tag `human-verdict:*`** (vérifié par requête réelle le 28/09).
+
+- **Geste** (dans l'interface TheHive, avec un compte humain — pas `svc-llm`) : ouvrir l'alerte triée par l'agent, section Tags, ajouter **un seul** tag parmi `human-verdict:true_positive`, `human-verdict:false_positive`, `human-verdict:needs_review`, selon le jugement de l'analyste — indépendamment de sa procédure de clôture habituelle. Optionnel : `human-injection` si l'analyste repère une tentative d'injection que la garde a laissée passer.
+- **`scripts/agreement_report.py`** (inchangé dans son principe, complété le 28/09 avec une ventilation par verdict proposé en plus de celle par confiance) : lit toutes les alertes (`svc-llm`, lecture seule), croise `ai-triage:verdict=` et `human-verdict:`, affiche le taux d'accord global, par confiance affichée et par verdict proposé, plus la matrice complète proposé→humain. Il ne couvre que le mode PROPOSITION (la majorité du trafic) ; `autoclose_report.py --thehive` fait l'équivalent pour les décisions du mode autoclose (à 0 aujourd'hui).
+- **Exécuté à blanc le 28/09** (aucun tag humain encore posé) : `alertes : 70 | triées par l'agent : 65 | validées par un humain : 0 | injection suspectée : 0` ; verdicts proposés `{true_positive: 7, needs_review: 43, false_positive: 15}`. C'est l'état de départ attendu, pas une anomalie.
+
